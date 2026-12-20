@@ -4,18 +4,68 @@
 
 // ---------- outils communs ----------
 async function gz(obj,prefix){const raw=new TextEncoder().encode(JSON.stringify(obj));
+  if(raw.byteLength>SAVE_MAX_BYTES)throw new Error('Ce vivarium est trop volumineux.');
   if(typeof CompressionStream==='function'){const buf=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();return prefix+'1:'+b64enc(new Uint8Array(buf))}
   return prefix+'0:'+b64enc(raw)}
-async function ungz(code,prefix){code=String(code||'').replace(/\s+/g,'');const m=code.match(new RegExp('^'+prefix+'([01]):([A-Za-z0-9+/=]+)$'));if(!m)throw new Error(`Ce n'est pas un code de vivarium (il doit commencer par ${prefix}).`);
+async function ungz(code,prefix){code=String(code||'');
+  if(code.length>SAVE_MAX_TEXT)throw new Error('Code de vivarium trop volumineux.');
+  code=code.replace(/\s+/g,'');const m=code.match(new RegExp('^'+prefix+'([01]):([A-Za-z0-9+/=]+)$'));if(!m)throw new Error(`Ce n'est pas un code de vivarium (il doit commencer par ${prefix}).`);
   let b;try{b=b64dec(m[2])}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}
-  if(m[1]==='1'){if(typeof DecompressionStream!=='function')throw new Error('Ce navigateur ne sait pas lire ce code : mets-le à jour.');try{b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
-  try{return JSON.parse(new TextDecoder().decode(b))}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+  if(b.byteLength>SAVE_MAX_BYTES)throw new Error('Ce vivarium est trop volumineux.');
+  if(m[1]==='1'){if(typeof DecompressionStream!=='function')throw new Error('Ce navigateur ne sait pas lire ce code : mets-le à jour.');try{b=await saveReadBounded(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')))}catch(e){if(e.message.includes('volumineuse'))throw e;throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b))}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+function bacValidateGrid(value,expected,max,name){
+  // Pas d'allocation de la taille annoncée par RLE : somme des plages vérifiée d'abord.
+  if(typeof value!=='string'||value.length>Math.ceil(expected*2/3)*4+8)
+    throw new Error('Grille de vivarium invalide : '+name);
+  let bytes;try{bytes=b64dec(value[0]==='R'?value.slice(1):value)}catch(e){throw new Error('Grille de vivarium illisible : '+name)}
+  let count=0;if(value[0]==='R'){
+    if(bytes.length%2)throw new Error('Grille de vivarium tronquée : '+name);
+    for(let i=0;i<bytes.length;i+=2){if(!bytes[i]||bytes[i+1]>max)throw new Error('Grille de vivarium invalide : '+name);count+=bytes[i];if(count>expected)throw new Error('Grille de vivarium trop grande : '+name)}
+  }else{count=bytes.length;if(bytes.some(x=>x>max))throw new Error('Grille de vivarium invalide : '+name)}
+  if(count!==expected)throw new Error('Dimensions de grille incompatibles : '+name)
+}
+function bacValidateState(S,F){
+  const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  if(!obj(S)||S.v!==1)throw new Error('Version de vivarium inconnue.');
+  const cols=Math.round(F.w/2.5),rows=Math.round(F.h/2.5),n=cols*rows;
+  for(const [k,max] of [['T',6],['DUG',1],['NUT',255],['WET',255]])bacValidateGrid(S[k],n,max,k);
+  const number=v=>typeof v==='number'&&Number.isFinite(v);
+  const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
+  const index=k=>int(k,0,n-1),indexOrNull=k=>k==null||index(k);
+  const list=(a,limit,check)=>Array.isArray(a)&&a.length<=limit&&a.every(check);
+  const arr=(k,limit)=>{if(!list(S[k],limit,obj))throw new Error('Liste de vivarium invalide : '+k);return S[k]};
+  const plants=arr('plants',2048),items=arr('items',8192),decos=arr('decos',2048),creatures=arr('creatures',2048),colonies=arr('colonies',256);
+  if(plants.some(p=>!int(p.id,0,1e9)||!int(p.col,0,cols-1)||!int(p.base,0,rows-1)||!number(p.h)||p.h<0||p.h>rows*4||!obj(p.fl)))
+    throw new Error('Plante invalide dans le vivarium.');
+  if(items.some(p=>typeof p.type!=='string'||!number(p.x)||!number(p.y)||!number(p.age)||!number(p.val)||
+    (p.i!=null&&!int(p.i,0,cols-1))||(p.k!=null&&!index(p.k))||
+    (p.pi!=null&&!int(p.pi,-1,1e9))||(p.type==='oeuf'&&p.n!=null&&!int(p.n,1,100)))||
+     decos.some(d=>!int(d.i,0,cols-1)||!number(d.w)||d.w<=0||d.w>cols*2||
+        (d.type==='tronc'&&(!number(d.h)||d.h<=0||d.h>F.h*2)))||
+     creatures.some(c=>typeof c.id!=='string'||!number(c.x)||!number(c.y)||!number(c.energy)||!int(c.col,-1,colonies.length-1)||
+       (c.plan!=null&&!list(c.plan,n,indexOrNull))||(c.state==='found'&&(c.col<0||!list(c.plan,n,indexOrNull))))||
+     colonies.some(c=>!int(c.i,0,cols-1)||!index(c.entr)||!number(c.food)||!indexOrNull(c.home)||
+       !list(c.chamber,n,indexOrNull)||!list(c.cells,n*4,index)||!list(c.eggs,256,e=>obj(e)&&number(e.t)&&index(e.k))))
+    throw new Error('Objet, créature ou colonie invalide dans le vivarium.');
+  if(S.journal!=null&&!list(S.journal,80,e=>obj(e)&&number(e.t)&&typeof e.ic==='string'&&typeof e.txt==='string'))throw new Error('Journal du vivarium invalide.');
+  // Borne aussi les structures imbriquées et les nombres utilisés par le moteur.
+  let seen=0;function inspect(v,depth){if(++seen>300000||depth>32)throw new Error('Vivarium trop complexe.');
+    if(typeof v==='number'&&(!Number.isFinite(v)||Math.abs(v)>1e12))throw new Error('Valeur de vivarium invalide.');
+    if(v&&typeof v==='object')for(const [k,value] of Object.entries(v)){if(k==='__proto__'||k==='constructor'||k==='prototype')throw new Error('Structure de vivarium invalide.');inspect(value,depth+1)}}
+  // Les dates du carnet sont des millisecondes depuis 1970, donc > 1e12 aujourd'hui.
+  // Les borner séparément évite de refuser un carnet normal.
+  for(const [k,value] of Object.entries(S))if(k!=='journal')inspect({[k]:value},0);else{
+    for(const row of value||[]){const {d,...rest}=row;if(d!=null&&(!number(d)||Math.abs(d)>8.64e15))throw new Error('Date de journal invalide.');inspect(rest,1)}
+  }
+  return S
+}
 function ovl(id){let O=$(id);if(!O){O=document.createElement('div');O.id=id;O.className='ov';document.body.appendChild(O)}O.style.display='flex';return O}
 const esc=s=>String(s).replace(/[<>&"'`]/g,'');
 
 // ---------- 26. partager un vivarium ----------
 async function partagerViv(v){const S=v===curViv&&state==='play'?serialize():loadViv(v);if(!S){toast('Ce vivarium est encore vide : entre dedans d\'abord.');return}
-  const code=await gz({app:'vivariom-bac',name:v.name,fmt:v.fmt,soil:v.soil,climat:v.climat,etiq:v.etiq,thumb:v.thumb,S},'VIVB');const O=ovl('partp');
+  let code;try{code=await gz({app:'vivariom-bac',name:v.name,fmt:v.fmt,soil:v.soil,climat:v.climat,etiq:v.etiq,thumb:v.thumb,S},'VIVB')}catch(e){toast('⚠ Export impossible : '+htmlText(e.message));return}const O=ovl('partp');
   O.innerHTML=`<div class="box"><div class="mhead"><h1>📤 Partager « ${esc(v.name)} »</h1><button class="back" id="pclose">Fermer</button></div>
    <p class="dim">Envoie ce code (ou le fichier) à un ami : dans sa grande salle, il touche 📥 et le colle. Son vivarium sera la copie exacte du tien, avec ses bêtes.</p>
    <textarea id="pcode" readonly rows="5">${code}</textarea><p class="dim">${Math.round(code.length/1024)} Ko</p>
@@ -26,22 +76,43 @@ async function partagerViv(v){const S=v===curViv&&state==='play'?serialize():loa
   $('pfile').onclick=async()=>{const blob=new Blob([code+'\n'],{type:'text/plain'}),file=esc(v.name).replace(/\s+/g,'-')+'.vivarium';const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
     if(dl){await dl.save({filename:file,data:blob});$('pmsg').textContent='✔ Fichier enregistré';return}const u=URL.createObjectURL(blob),A=document.createElement('a');A.href=u;A.download=file;document.body.appendChild(A);A.click();A.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);$('pmsg').textContent='✔ Fichier téléchargé'}}
 function importerViv(){const O=ovl('partp');
-  O.innerHTML=`<div class="box"><div class="mhead"><h1>📥 Recevoir un vivarium</h1><button class="back" id="pclose">Fermer</button></div><p class="dim">Colle le code reçu (il commence par VIVB), ou choisis le fichier .vivarium.</p>
+  O.innerHTML=`<div class="box"><div class="mhead"><h1>📥 Recevoir un vivarium</h1><button class="back" id="pclose">Fermer</button></div><p class="dim">Colle le code reçu (il commence par VIVB), ou choisis le fichier .vivarium. Ferme les autres onglets Vivariom avant l’import.</p>
    <textarea id="pcode" rows="5" placeholder="VIVB1:…"></textarea><button class="btn" id="pok">Ajouter à la salle</button><label class="btn2" style="display:block;text-align:center">📂 Choisir un fichier<input type="file" id="pfile" accept=".vivarium,.txt,text/plain" style="display:none"></label><p class="dim" id="pmsg"></p></div>`;
-  $('pclose').onclick=()=>{O.style.display='none'};
-  const go=async code=>{try{const o=await ungz(code,'VIVB');if(o.app!=='vivariom-bac'||!o.S)throw new Error("Ce n'est pas un vivarium Vivariom.");
-      if(ROOM.list.length>=vivMax()||!freeSlot())throw new Error('Plus de place dans la salle : ajoute une étagère ou retire un bac.');
+  const dialog=$('pcode'),button=$('pok'),file=$('pfile'),msg=$('pmsg');let busy=false,closed=false;
+  const live=()=>!closed&&$('pcode')===dialog&&O.style.display!=='none';
+  $('pclose').onclick=()=>{closed=true;O.style.display='none'};
+  const go=async read=>{if(busy||!live())return;busy=true;button.disabled=true;dialog.disabled=true;file.disabled=true;msg.textContent='Vérification du vivarium…';
+    try{const code=await read();if(!live())return;const o=await ungz(code,'VIVB');if(!live())return;
+      if(!o||o.app!=='vivariom-bac'||!o.S)throw new Error("Ce n'est pas un vivarium Vivariom.");
+      const s=freeSlot();if(ROOM.list.length>=vivMax()||!s)throw new Error('Plus de place dans la salle : ajoute une étagère ou retire un bac.');
       const own=(O,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(O,k);
-      if(!own(FORMATS,o.fmt))o.fmt='std';if(!own(SOILS,o.soil))o.soil='foret';if(!own(CLIMATS,o.climat))o.climat=undefined;if(!ETIQS.includes(o.etiq))o.etiq=undefined;
-      const S=o.S;if(!S||typeof S!=='object'||!Array.isArray(S.plants)||!Array.isArray(S.items)||!Array.isArray(S.decos)||!Array.isArray(S.creatures)||!Array.isArray(S.colonies))throw new Error("Ce n'est pas un vivarium Vivariom.");
-      S.fmt=o.fmt;S.soil=o.soil;S.plants=S.plants.filter(p=>p&&(p.kind==null||own(PLANTS,p.kind)));S.decos=S.decos.filter(d=>d&&own(DECOS,d.type));
-      S.items=S.items.filter(it=>it&&typeof it.type==='string'&&/^[a-z]+$/.test(it.type));S.creatures=S.creatures.filter(c=>c&&typeof c.id==='string'&&spOf(c.id));
+      // Les codes historiques contiennent fmt/soil dans l'état même lorsque l'enveloppe les omet.
+      const fmt=o.fmt??o.S.fmt??'std',soil=o.soil??o.S.soil??'foret';
+      if(!own(FORMATS,fmt)||!own(SOILS,soil)||(o.S.fmt!=null&&o.S.fmt!==fmt)||(o.S.soil!=null&&o.S.soil!==soil))
+        throw new Error('Format ou sol du vivarium incompatible.');
+      if(!own(CLIMATS,o.climat))o.climat=undefined;if(!ETIQS.includes(o.etiq))o.etiq=undefined;
+      const S=bacValidateState(o.S,FORMATS[fmt]);S.fmt=fmt;S.soil=soil;
+      const species=id=>typeof id==='string'&&(own(VSP,id)||own(SPI,id));
+      if(S.plants.some(p=>p.kind!=null&&!own(PLANTS,p.kind))||S.decos.some(d=>!own(DECOS,d.type))||
+         S.items.some(it=>!['litiere','graine','cadavre','miellat','oeuf','fruit'].includes(it.type)||
+            (it.cs!=null&&!species(it.cs))||(it.sp!=null&&!species(it.sp)))||
+         S.creatures.some(c=>!species(c.id))||S.colonies.some(c=>c.wv!=null&&!own(VSP,c.wv)))
+        throw new Error('Ce vivarium contient des espèces ou objets inconnus de cette version.');
+      // Un ancien export peut conserver une référence à une plante morte ou une case nulle.
+      // Au lieu de décaler les autres entités, neutralise uniquement la référence impossible.
+      for(const it of S.items)if(it.pi>=S.plants.length)it.pi=-1;
+      for(const c of S.colonies)c.chamber=c.chamber.filter(k=>k!==null);
       if(S.DEV&&typeof S.DEV==='object'){const D={};for(const k in DEV){if(!S.DEV[k]||typeof S.DEV[k]!=='object')continue;D[k]={};for(const q in DEV[k])if(typeof S.DEV[k][q]===typeof DEV[k][q])D[k][q]=S.DEV[k][q]}S.DEV=D}else S.DEV=undefined;
-      fixSlots();const s=freeSlot(),id='v'+Date.now().toString(36),v={id,name:esc(o.name||'Vivarium reçu').slice(0,24),slot:s.id,fmt:o.fmt||'std',soil:o.soil||'foret',climat:o.climat,etiq:o.etiq,thumb:typeof o.thumb==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(o.thumb)?o.thumb:undefined};
-      if(Array.isArray(o.S.journal))o.S.journal=o.S.journal.map(e=>({t:+e.t||0,n:+e.n||1,ic:esc(e.ic).slice(0,4),txt:esc(e.txt).slice(0,160)}));
-      ROOM.list.push(v);VIV.set(id,o.S);LS.set('biome_viv_'+id,o.S);saveRoom();O.style.display='none';drawRoom();toast(`📥 « ${v.name} » est arrivé dans la salle`)}catch(e){$('pmsg').textContent='⚠ '+e.message}};
-  $('pok').onclick=()=>go($('pcode').value);
-  $('pfile').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(go)}}
+      let id;do{id='v'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12)}while(ROOM.list.some(v=>v.id===id)||localStorage.getItem('biome_viv_'+id)!==null);
+      const v={id,name:esc(typeof o.name==='string'?o.name:'Vivarium reçu').slice(0,24),slot:s.id,fmt,soil,climat:o.climat,etiq:o.etiq,thumb:typeof o.thumb==='string'&&o.thumb.length<500000&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(o.thumb)?o.thumb:undefined};
+      if(Array.isArray(S.journal))S.journal=S.journal.map(e=>({t:e.t,n:Number.isFinite(e.n)?e.n:1,ic:e.ic.slice(0,16),txt:e.txt.slice(0,500),...(e.d!=null?{d:e.d}:{})}));
+      // Ne change pas l'état en mémoire ou l'écran avant la validation du stockage.
+      bacAppend(localStorage,id,ROOM.list,[...ROOM.list,v],S);
+      ROOM.list.push(v);VIV.set(id,S);O.style.display='none';closed=true;drawRoom();toast(`📥 « ${htmlText(v.name)} » est arrivé dans la salle`)
+    }catch(e){if(localStorage.getItem(BAC_JOURNAL)!==null){saveBlockAutosave();saveRecoveryNotice()}if(live())msg.textContent='⚠ '+e.message}
+    finally{busy=false;if(live()){button.disabled=false;dialog.disabled=false;file.disabled=false}}};
+  button.onclick=()=>go(()=>dialog.value);
+  file.onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;go(()=>{if(f.size>SAVE_MAX_TEXT)throw new Error('Fichier de vivarium trop volumineux.');return f.text()})}}
 $('radd').insertAdjacentHTML('beforebegin','<button class="back" id="rimp" title="Recevoir un vivarium">📥</button><button class="back" id="ralb" title="Album photo">🖼</button>');
 $('rimp').onclick=()=>importerViv();
 
@@ -69,13 +140,13 @@ function remplirModele(M){const keep=tool,sx=WW/(M.plantes.length+1);
   tool=keep;refreshPalette();jlog('📦','Vivarium préparé : modèle '+M.nom)}
 
 // ---------- 30. le vivarium vit pendant ton absence ----------
-{const sc=saveCurrent;saveCurrent=function(){if(curViv)curViv.vu=Date.now();sc()}}
+{const sc=saveCurrent;saveCurrent=function(){if(curViv)curViv.vu=Date.now();return sc()}}
 function rattrapage(v){const ms=Date.now()-(v.vu||Date.now());if(ms<60000)return;
   const sim=Math.min(300,ms/1000/12),n0=counts(),j0=JOURNAL.length;let fait=0;const O=ovl('absp');
   O.innerHTML=`<div class="box" style="text-align:center"><h1>⏳ Pendant ton absence…</h1><p class="dim" id="abst">Le vivarium a continué de vivre.</p><div class="cbar"><i id="absb" style="width:0%"></i></div></div>`;
   paused=true;const step=()=>{const t0=performance.now();while(fait<sim&&performance.now()-t0<30){update(1/15);fait+=1/15}$('absb').style.width=(fait/sim*100)+'%';
     if(fait<sim){setTimeout(step,0);return}
-    const n1=counts(),dif=Object.keys({...n0,...n1}).filter(k=>FICHES[k]&&(n1[k]||0)!==(n0[k]||0)).map(k=>`${FICHES[k].ic} ${(n0[k]||0)}→${n1[k]||0}`).join(' · '),ev=JOURNAL.slice(j0).slice(-6).map(e=>`${e.ic} ${e.txt}`).join('<br>');
+    const n1=counts(),dif=Object.keys({...n0,...n1}).filter(k=>FICHES[k]&&(n1[k]||0)!==(n0[k]||0)).map(k=>`${FICHES[k].ic} ${(n0[k]||0)}→${n1[k]||0}`).join(' · '),ev=JOURNAL.slice(j0).slice(-6).map(e=>`${htmlText(e.ic)} ${htmlText(e.txt)}`).join('<br>');
     const h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60;
     O.innerHTML=`<div class="box"><div class="mhead"><h1>⏳ Pendant ton absence</h1></div><p>Tu es parti ${h?h+' h ':''}${m} min : le vivarium a vécu <b>${fmt(sim)}</b> de plus.</p>${dif?`<p>${dif}</p>`:'<p class="dim">Rien n\'a changé dans les populations.</p>'}${ev?`<p class="dim">${ev}</p>`:''}<button class="btn" id="absok">Voir le vivarium</button></div>`;
     $('absok').onclick=()=>{O.style.display='none';paused=false;last=performance.now()}};
@@ -96,7 +167,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.class
 {const jl=jlog;jlog=function(ic,txt){jl(ic,txt);const L=JOURNAL[JOURNAL.length-1];if(L&&!L.d)L.d=Date.now()}}
 $('vnjournal').onclick=()=>{const J=$('journal');if(J.style.display==='flex'){J.style.display='none';return}
   const dd=d=>{const x=new Date(d);return x.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' '+x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
-  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${e.d?dd(e.d):fmtT(e.t)}</span><span class="ji">${e.ic}</span><span>${e.txt}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
+  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${e.d?dd(e.d):fmtT(e.t)}</span><span class="ji">${htmlText(e.ic)}</span><span>${htmlText(e.txt)}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
   J.innerHTML=`<div class="box"><div class="mhead"><h1>📓 Carnet de bord</h1><button class="back" id="jclose">Fermer</button></div><p class="dim">Naissances, chasses, extinctions… avec la date et l'heure.</p><div class="jlist">${rows}</div></div>`;J.style.display='flex';
   $('jclose').onclick=()=>{J.style.display='none'}};
 

@@ -38,6 +38,7 @@ function saveSummary(obj){const d=obj.data,g=k=>{try{return JSON.parse(d[k])}cat
   const dt=obj.date?new Date(obj.date):null;
   return `${nDone} niveau${nDone>1?'x':''} réussi${nDone>1?'s':''} · ${nStars} ★ · ${nViv} vivarium${nViv>1?'s':''} en bac à sable${dt&&!isNaN(dt)?' · enregistrée le '+dt.toLocaleDateString('fr-FR')+' à '+dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}`}
 function saveBlockAutosave(){
+  saveWritesBlocked=true;
   // Empêche l'ancien état en mémoire de réécrire la progression durant le rechargement.
   const set0=Storage.prototype.setItem,rm0=Storage.prototype.removeItem;
   Storage.prototype.setItem=function(k,v){if(this===localStorage&&String(k).startsWith(SAVE_PREFIX))return;return set0.call(this,k,v)};
@@ -45,7 +46,7 @@ function saveBlockAutosave(){
 }
 function saveApply(obj){
   try{saveTransaction(localStorage,obj)}
-  catch(e){if(localStorage.getItem(SAVE_JOURNAL)!==null)saveBlockAutosave();throw e}
+  catch(e){if(localStorage.getItem(SAVE_JOURNAL)!==null||localStorage.getItem(BAC_JOURNAL)!==null){saveBlockAutosave();saveRecoveryNotice()}throw e}
   saveBlockAutosave();location.reload()
 }
 async function saveDownload(code){const d=new Date(),p=n=>String(n).padStart(2,'0'),file=`vivariom-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.vivariom`;
