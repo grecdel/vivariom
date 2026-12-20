@@ -85,34 +85,13 @@ Le bouton **✉ Un bug, une idée ? Écris-nous** (menu du jeu, ou Options → C
 2. **Ordinateur** : bouton « Installer » dans la barre d'adresse. **Android** : menu ⋮ → « Ajouter à l'écran d'accueil » (ou « Installer l'application »).
 3. Le jeu se lance ensuite comme une appli, même sans internet, et se met à jour tout seul.
 
-**Passer sa partie d'un appareil à l'autre** : Options → Données → Sauvegarde → exporter un fichier ou un code, puis l'importer sur l'autre appareil.
-
----
-
-## 🐞 Bonus : les Bestioles
-
-Des petites bêtes de Vivariom qui se promènent **directement sur ton écran**, par-dessus tes applis, sans rien toucher : des fourmis en file qui rapportent des miettes, des pucerons et la coccinelle qui les mange, des mouches, une araignée sauteuse qui les guette, un papillon, une mante à l'affût, un phasme qui se balance comme une brindille, un grillon qui chante la nuit, et même une solifuge. Elles sont dessinées comme dans le jeu, et vivent ensemble : les fourmis défendent leurs pucerons contre la coccinelle, la mouche s'envole quand l'araignée approche… Elles ne gênent jamais : tes touchers et tes clics passent toujours à travers. Les options s'ouvrent par le bouton ⚙ du widget, de la notification ou de l'icône près de l'horloge, avec un lien pour lancer Vivariom. Tu choisis quelles espèces apparaissent et combien, tu peux poser une miette ou une goutte de miel, les bêtes fuient la souris (ou la suivent si tu tiens une miette), et la nuit, les papillons laissent la place aux vers luisants.
-
-![Les bestioles qui se promènent sur l'écran](docs/captures/bestioles.jpg)
-
-**Télécharger** : page [Releases → Bestioles](https://github.com/grecdel/vivariom/releases/tag/bestioles)
-
-| Système | Fichier | Allumer / éteindre |
-|---|---|---|
-| **Android** | `Bestioles-android.apk` | widget sur l'écran d'accueil, bouton dans les réglages rapides, ou notification |
-| **Windows** | `Bestioles-windows.exe` | icône près de l'horloge (clic) ; option « lancer au démarrage » |
-| **Linux** | `Bestioles-linux.AppImage` | icône près de l'horloge (menu) ; option « lancer au démarrage » |
-
-À savoir :
-- **Android** : autorise l'installation d'applications inconnues, puis, dans l'appli Bestioles, « afficher par-dessus les autres applis ».
-- **Windows** : au premier lancement, « Windows a protégé votre ordinateur » → *Informations complémentaires* → *Exécuter quand même* (l'appli n'est pas signée).
-- **Linux** : rends le fichier exécutable (clic droit → Propriétés → Autoriser l'exécution). Sur certains bureaux récents (GNOME/Wayland), l'icône demande une extension et les bêtes peuvent passer derrière certaines fenêtres.
+**Passer sa partie d'un appareil à l'autre** : Options → Données → Sauvegarde → exporter un fichier ou un code, puis l'importer sur l'autre appareil. Ferme les autres onglets du jeu avant l'import. S'il manque de la place pour sauvegarder l'état précédent, l'import est refusé sans effacer la progression existante.
 
 ---
 
 ## Pour les curieux
 
-Le jeu est écrit en JavaScript, dessiné sur un canvas, et assemblé en un seul fichier HTML (`python3 assemble.py`). Les Bestioles réutilisent une même page pour les trois systèmes, emballée dans une appli Android (Kotlin) et une appli de bureau (Electron). Les applis sont fabriquées automatiquement par GitHub Actions.
+Le jeu est écrit en JavaScript, dessiné sur un canvas, et assemblé en un seul fichier HTML (`python3 assemble.py`). Les versions web sont assemblées et publiées par GitHub Actions.
 
 ---
 

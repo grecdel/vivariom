@@ -6,7 +6,7 @@ const startLevel0=startLevel;startLevel=function(i){startLevel0(i);showVnav(fals
 const enterViv0=enterViv;enterViv=function(v){enterViv0(v);showVnav(true);arriveTransit(v)};
 // ---------- journal ----------
 $('vnjournal').onclick=()=>{const J=$('journal');if(J.style.display==='flex'){J.style.display='none';return}
-  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${fmtT(e.t)}</span><span class="ji">${e.ic}</span><span>${e.txt}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
+  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${fmtT(e.t)}</span><span class="ji">${htmlText(e.ic)}</span><span>${htmlText(e.txt)}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
   J.innerHTML=`<div class="box"><div class="mhead"><h1>📓 Journal de bord</h1><button class="back" id="jclose">Fermer</button></div><div class="jlist">${rows}</div></div>`;J.style.display='flex';
   $('jclose').onclick=()=>{J.style.display='none'}};
 // ---------- succès ----------

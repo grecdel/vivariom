@@ -1,7 +1,7 @@
 // Vérifie l'export / import de la sauvegarde entre deux « appareils » (deux navigateurs séparés).
 const {chromium}=require('playwright');const path=require('path');
 const url='file://'+path.resolve(__dirname,'../biome.html');
-(async()=>{const errs=[];const b=await chromium.launch();
+(async()=>{const errs=[];const b=await chromium.launch(process.env.VIVARIOM_CHROMIUM?{executablePath:process.env.VIVARIOM_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']}: {});
   const A=await (await b.newContext()).newPage();A.on('pageerror',e=>errs.push('A '+e.message));await A.goto(url);
   // appareil A : progression fictive + options
   await A.evaluate(()=>{localStorage.setItem('biome_done','[0,1,2,3]');localStorage.setItem('biome_stars','{"0":3,"1":2,"2":1,"3":3}');localStorage.setItem('biome_unlocked','5');localStorage.setItem('biome_opts','{"vol":40,"left":true}');localStorage.setItem('autre_cle','x')});

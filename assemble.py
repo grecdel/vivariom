@@ -426,6 +426,8 @@ body.dalto-d #c{filter:url(#fdeut)}body.dalto-p #c{filter:url(#fprot)}body.contr
 <div id="fiches" class="ov"><header><h1>Fiches des espèces</h1><button id="ffermer">Fermer ✕</button></header><div id="fgrid"></div></div>
 <script>
 (()=>{
+'''+open('save_storage.js').read()+'''
+if(!saveStartup())return;
 const cv=document.getElementById('c'),mainCtx=cv.getContext('2d');let ctx=mainCtx;
 let W=0,H=0,DPR=1;
 const TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -469,13 +471,13 @@ sw = """// Vivariom — fonctionnement hors ligne. Version VERSION (changée à 
 const CACHE='vivariom-VERSION';
 const FILES=['./','index.html','manifest.webmanifest','icones/icone-192.png','icones/icone-512.png','icones/icone-192-masque.png','icones/icone-512-masque.png','icones/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('vivariom-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 // toucher une notification ramène au jeu
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window'}).then(L=>{for(const c of L)if('focus' in c)return c.focus();return clients.openWindow('./')}))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
   // pages : on redemande toujours au serveur s'il y a plus récent (sinon le navigateur peut garder l'ancienne 10 min)
   e.respondWith(fetch(r,r.mode==='navigate'||/\\/(index\\.html)?$/.test(new URL(r.url).pathname)?{cache:'no-cache'}:{}).then(res=>{if(res.ok){const cp=res.clone();caches.open(CACHE).then(c=>c.put(r,cp))}return res})
-    .catch(()=>caches.match(r,{ignoreSearch:true}).then(m=>m||(r.mode==='navigate'?caches.match('index.html'):Response.error()))))});
+    .catch(()=>caches.open(CACHE).then(c=>c.match(r,{ignoreSearch:true}).then(m=>m||(r.mode==='navigate'?c.match('index.html'):Response.error())))))});
 """.replace('VERSION', version)
 open('web/sw.js', 'w').write(sw)
 print('web/ :', version)

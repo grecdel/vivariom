@@ -39,7 +39,7 @@ Coche quand c'est vérifié et que ça marche. Si ça ne marche pas, laisse `[ ]
 - [ ] Maladies des plantes (feuilles marbrées de jaune, taches brunes), fourmi champignonniste (variante de la fourmi), essaim d'abeilles
 - [ ] Phryne (bac à sable, climat tropical) : deux longs fouets, pédipalpes épineux, chasse la nuit
 - [ ] Nouvelle terre (style naturel) qui change selon le biome, en coupe et vue du dessus (litière, rides de sable, vase) ; plantes vues du dessus redessinées ; pierres aux couleurs du biome
-- [ ] Formulaire de contact ✉ (menu du jeu, Options → Contact, options des Bestioles)
+- [ ] Formulaire de contact ✉ (menu du jeu, Options → Contact)
 
 ### Bac à sable et salle
 - [x] Modèles tout prêts (Forêt, Désert, Mare) à la création d'un bac
@@ -50,7 +50,7 @@ Coche quand c'est vérifié et que ça marche. Si ça ne marche pas, laisse `[ ]
 - [ ] Album photo 🖼 (les photos 📷 s'y rangent)
 - [x] Salle plus sombre le soir et la nuit
 - [ ] Format « Mur vivant » et modèle « À étages » (terrasses, souche, mare, lierre)
-- [ ] 🎬 Visite guidée en plein écran ; fond d'écran vivant dans l'appli Bestioles de l'ordinateur (menu de l'icône)
+- [ ] 🎬 Visite guidée en plein écran
 - [ ] Tablette : la fiche de la bête à droite du bac (Options → Affichage → Fiche à côté)
 
 ### Confort
@@ -66,16 +66,6 @@ Coche quand c'est vérifié et que ça marche. Si ça ne marche pas, laisse `[ ]
 - [ ] Notifications (Options → Appareil) et mode enfant (Options → Jeu)
 - [ ] Carnet de Camille : page au début de chaque niveau, observations à faire, 📔 dans la campagne
 - [x] Téléphone en paysage (outils en colonne)
-
-### Bestioles (le bonus)
-- [x] Android : s'installe, se lance, widget et bouton des réglages rapides
-- [x] Android : Réglages (quelles bêtes, combien), miette, goutte de miel
-- [x] Windows : se lance, icône près de l'horloge
-- [x] Linux : se lance, icône près de l'horloge
-- [x] Ordinateur : les bêtes fuient la souris, « Tenir une miette » les fait suivre
-- [x] Papillons le jour, vers luisants le soir
-- [ ] Nouveau dessin des bestioles (pattes, antennes, chélicères comme dans le jeu) ; phasme, grillon et solifuge dans les réglages
-- [ ] Android : après l'ajout du secret BESTIOLES_CLE et une dernière désinstallation, les mises à jour s'installent par-dessus (« Mettre à jour »)
 
 ---
 
