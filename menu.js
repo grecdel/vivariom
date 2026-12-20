@@ -1,7 +1,7 @@
 // ================= MENU DE JEU : titre, campagne, bac à sable =================
 const $=id=>document.getElementById(id);
 const htmlText=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){if(saveWritesBlocked)return false;try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 // progression : niveaux terminés
 let STARS=LS.get('biome_stars',{});
 let done=new Set(LS.get('biome_done',null)||Array.from({length:Math.max(0,unlocked-1)},(_,i)=>i));
@@ -10,7 +10,7 @@ function markDone(i){done.add(i);LS.set('biome_done',[...done])}
 function hideAll(){for(const id of ['title','menu','room','vsheet','opts','brief','end','vnav','vstrip'])$(id).style.display='none'}
 
 // ---------- écran titre ----------
-function showTitle(){saveResume();hideAll();state='menu';paused=true;lvl&&lvl.sandbox&&saveCurrent();$('title').style.display='flex';hud()}
+function showTitle(){if(lvl&&lvl.sandbox&&curViv&&!saveCurrent())return;saveResume();hideAll();state='menu';paused=true;$('title').style.display='flex';hud()}
 $('tcamp').onclick=()=>showMenu();
 $('tsand').onclick=()=>showRoom();
 $('tfiche').onclick=()=>openFiches();
@@ -92,10 +92,10 @@ const unb64=s=>{if(s[0]!=='R')return unb64raw(s);const p=unb64raw(s.slice(1));le
 const q8=f=>{const u=new Uint8Array(f.length);for(let i=0;i<f.length;i++)u[i]=Math.round(clamp(f[i],0,1)*255);return u};
 const pick=(o,keys)=>{const r={};for(const k of keys)if(o[k]!==undefined)r[k]=o[k];return r};
 function serialize(){
-  const ci=c=>c?colonies.indexOf(c):-1;
+  const ci=c=>c?colonies.indexOf(c):-1,livePlants=plants.filter(p=>p.alive);
   return {v:1,fmt:FMT,soil:SOIL0,T:b64(T),DUG:b64(DUG),NUT:b64(q8(NUT)),WET:b64(q8(WET)),simT,dayClock,DEV:JSON.parse(JSON.stringify(DEV)),
-    plants:plants.filter(p=>p.alive).map(p=>pick(p,['id','col','z','kind','base','h','maxH','e','age','maxAge','fl','hue','aph','wet','virus','taches'])),
-    items:items.filter(it=>!it.dead&&!it.carried).map(it=>Object.assign(pick(it,['type','i','x','y','z','age','val','k','kind','col']),{cs:it.c?(it.c.sp.vid||it.c.sp.id):null,pi:it.p?plants.indexOf(it.p):-1})),
+    plants:livePlants.map(p=>pick(p,['id','col','z','kind','base','h','maxH','e','age','maxAge','fl','hue','aph','wet','virus','taches'])),
+    items:items.filter(it=>!it.dead&&!it.carried).map(it=>Object.assign(pick(it,['type','i','x','y','z','age','val','k','kind','col','sp','hatch','n','ooth','snail']),{cs:it.c?(it.c.sp.vid||it.c.sp.id):null,pi:it.p?livePlants.indexOf(it.p):-1})),
     decos:decos.map(d=>pick(d,['type','i','dz','w','seed','dir','h','moss'])),
     colonies:colonies.map(c=>({wv:c.wsp?c.wsp.vid:null,i:c.i,entr:c.entr,food:c.food,eggs:c.eggs,cells:c.cells,chamber:[...c.chamber],home:c.home,dead:c.dead,jardin:c.jardin||0})),
     journal:JOURNAL.slice(-80),links:null,
@@ -129,12 +129,26 @@ const VIV=new Map();
 // racks : nombre d'étagères de la salle (2 au départ, jusqu'à RACK_MAX) ; on en ajoute avec l'emplacement en pointillé
 const RACK_MAX=6;
 const ROOM={list:LS.get('biome_room',[]),racks:LS.get('biome_racks',2)};
-function saveRoom(){LS.set('biome_room',ROOM.list);LS.set('biome_racks',ROOM.racks)}
+function saveRoom(){
+  const ok=LS.set('biome_room',ROOM.list),racksOk=LS.set('biome_racks',ROOM.racks);
+  if(!ok||!racksOk)toast('⚠ Certaines données de la salle n’ont pas été enregistrées : vérifie l’espace de stockage.');
+  return ok&&racksOk
+}
 let curViv=null;
 function vivMax(){return G?G.slots.length:13}
 function sandboxSpecies(){const s=new Set(['plante']);LEVELS.forEach(L=>L.sp.forEach(id=>s.add(id)));s.add('chenille');if(s.has('tenebrion'))s.add('verfarine');if(s.has('rhinoceros'))s.add('verblanc');return [...s]}
-function saveCurrent(){if(!curViv)return;const S=serialize();VIV.set(curViv.id,S);curViv.thumb=thumb();curViv.counts=counts();curViv.wet=surfWet();curViv.temp=temp();curViv.life=simT;
-  LS.set('biome_viv_'+curViv.id,S);saveRoom()}
+function saveCurrent(){
+  if(!curViv)return true;
+  const S=serialize();
+  // La donnée essentielle est écrite atomiquement AVANT les aperçus et les métadonnées.
+  if(!LS.set('biome_viv_'+curViv.id,S)){
+    toast('⚠ Vivarium non enregistré : libère de l’espace ou exporte un code avant de quitter.');
+    say('Sauvegarde impossible. Ton bac est toujours ouvert.',true);return false
+  }
+  VIV.set(curViv.id,S);try{curViv.thumb=thumb()}catch(e){}curViv.counts=counts();curViv.wet=surfWet();curViv.temp=temp();curViv.life=simT;
+  if(!saveRoom())toast('⚠ Vivarium enregistré, mais la fiche de la salle n’a pas pu être mise à jour.');
+  return true
+}
 function loadViv(v){if(VIV.has(v.id))return VIV.get(v.id);const S=LS.get('biome_viv_'+v.id,null);if(S)VIV.set(v.id,S);return S}
 // emplacements : deux racks d'éleveur et un meuble bas, tous contre le mur
 let RW=1180,RH=600,G=null;
@@ -204,8 +218,14 @@ function roomDrag(el){const v=ROOM.list.find(o=>o.id===el.dataset.id);let st=nul
 // vignette proportionnée au format, posée sur l'étagère (le Standard remplit l'emplacement)
 function fmtBox(v){const F=FORMATS[v.fmt]||FORMATS.std;if(F===FORMATS.std)return {w:G.VW,h:G.VH,dx:0,dy:0};
   const s=Math.min(G.VW/F.w,G.VH/F.h),w=Math.round(F.w*s),h=Math.round(F.h*s);return {w,h,dx:Math.round((G.VW-w)/2),dy:G.VH-h}}
-function addViv(slot){if(ROOM.list.length>=vivMax())return;fixSlots();const used=new Set(ROOM.list.map(v=>v.slot));const s=(slot&&!used.has(slot)&&G.slots.find(o=>o.id===slot))||freeSlot();if(!s)return;const id='v'+Date.now().toString(36);
-  ROOM.list.push({id,name:'Vivarium '+(ROOM.list.length+1),slot:s.id,fmt:'std',soil:'foret',fresh:true});saveRoom();drawRoom();openSheet(ROOM.list.length-1)}
+function addViv(slot){
+  if(ROOM.list.length>=vivMax())return;fixSlots();
+  const used=new Set(ROOM.list.map(v=>v.slot)),s=(slot&&!used.has(slot)&&G.slots.find(o=>o.id===slot))||freeSlot();if(!s)return;
+  let id;do{id='v'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12)}while(ROOM.list.some(v=>v.id===id)||LS.get('biome_viv_'+id,null)!==null);
+  const v={id,name:'Vivarium '+(ROOM.list.length+1),slot:s.id,fmt:'std',soil:'foret',fresh:true};
+  if(!LS.set('biome_room',[...ROOM.list,v])){toast('⚠ Impossible de créer le vivarium : espace de stockage insuffisant.');return}
+  ROOM.list.push(v);drawRoom();openSheet(ROOM.list.length-1)
+}
 $('rback').onclick=()=>showTitle();
 $('radd').onclick=()=>addViv();
 $('rstyle').onclick=()=>openStyle();
@@ -229,7 +249,9 @@ function fillSheet(){const L=ROOM.list,v=L[sheetIdx];if(!v){closeSheet();return}
   sh.querySelector('.sclose').onclick=closeSheet;sh.querySelector('.cin').onclick=()=>{const nv=$('sname').value.replace(/[<>&"'`]/g,'').trim().slice(0,24);if(nv)v.name=nv;saveRoom();closeSheet();enterViv(v)};
   $('sname').onchange=()=>{const nv=$('sname').value.replace(/[<>&"'`]/g,'').trim().slice(0,24);if(nv){v.name=nv;saveRoom();drawRoom()}};
   sh.querySelector('.cdel').onclick=e=>{if(!delArm){delArm=true;e.currentTarget.textContent='⚠ Confirmer';return}
-    ROOM.list.splice(sheetIdx,1);VIV.delete(v.id);try{localStorage.removeItem('biome_viv_'+v.id)}catch(_){}saveRoom();closeSheet();drawRoom()};
+    const next=ROOM.list.filter(item=>item!==v);
+    if(!LS.set('biome_room',next)){toast('⚠ Suppression interrompue : le vivarium est conservé.');delArm=false;e.currentTarget.textContent='🗑';return}
+    ROOM.list.splice(sheetIdx,1);VIV.delete(v.id);try{localStorage.removeItem('biome_viv_'+v.id)}catch(_){toast('⚠ Fiche supprimée ; données résiduelles conservées dans le stockage.')}closeSheet();drawRoom()};
   const gl=sh.querySelector('.cgh.l'),gr=sh.querySelector('.cgh.r');if(gl)gl.onclick=()=>{sheetIdx--;delArm=false;fillSheet();drawRoom()};if(gr)gr.onclick=()=>{sheetIdx++;delArm=false;fillSheet();drawRoom()};
   carFit(sh.querySelector('.cbig'),v,180,138);carFit(gl,prev,120,92);carFit(gr,next,120,92)}
 // carrousel : chaque vignette prend la forme de son format, avec la même règle que dans la salle (fmtBox) :
@@ -266,13 +288,13 @@ function enterViv(v){
 let clearArm=0;
 const blv0=$('blv').onclick,brs0=$('brestart').onclick;
 $('blv').onclick=()=>{if(lvl&&lvl.sandbox){goRoom();return}showMenu()};
-function goRoom(){saveCurrent();curViv=null;$('vnav').style.display='none';$('vstrip').style.display='none';showRoom()}
+function goRoom(){if(!saveCurrent()){if(curViv&&!saveWritesBlocked)partagerViv(curViv);return}curViv=null;$('vnav').style.display='none';$('vstrip').style.display='none';showRoom()}
 $('vnsalle').onclick=goRoom;
 $('vnbacs').onclick=()=>{const st=$('vstrip');if(st.style.display==='flex'){st.style.display='none';return}saveCurrent();
   st.innerHTML=ROOM.list.map(v=>`<div class="sv ${v===curViv?'on':''}" data-id="${v.id}">${vivTile(v)}</div>`).join('')+'<span class="tag">glisse →</span>';st.style.display='flex';
-  st.querySelectorAll('.sv').forEach(el=>el.onclick=()=>{const v=ROOM.list.find(o=>o.id===el.dataset.id);st.style.display='none';if(v&&v!==curViv){saveCurrent();enterViv(v)}})};
+  st.querySelectorAll('.sv').forEach(el=>el.onclick=()=>{const v=ROOM.list.find(o=>o.id===el.dataset.id);st.style.display='none';if(v&&v!==curViv){if(saveCurrent())enterViv(v);else if(curViv&&!saveWritesBlocked)partagerViv(curViv)}})};
 $('brestart').onclick=()=>{if(lvl&&lvl.sandbox){const now=performance.now()/1000;if(now-clearArm>4||!clearArm){clearArm=now;say('Toucher encore « Vider » pour tout effacer dans ce vivarium');return}
-    clearArm=0;VIV.delete(curViv.id);try{localStorage.removeItem('biome_viv_'+curViv.id)}catch(_){}enterViv(curViv);return}startLevel(lvlIdx)};
+    clearArm=0;try{localStorage.removeItem('biome_viv_'+curViv.id)}catch(_){toast('⚠ Impossible de vider le vivarium : données conservées.');return}VIV.delete(curViv.id);enterViv(curViv);return}startLevel(lvlIdx)};
 // « Rejouer » (barre du bas et écran de fin) : la sauvegarde en cours est effacée
 for(const id of ['brestart','bretry']){const f=$(id).onclick;$(id).onclick=function(e){if(!(lvl&&lvl.sandbox))clearResume();return f.call(this,e)}}
 // sauvegarde automatique toutes les 30 s et en quittant la page

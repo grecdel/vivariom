@@ -87,6 +87,8 @@ Le bouton **✉ Un bug, une idée ? Écris-nous** (menu du jeu, ou Options → C
 
 **Passer sa partie d'un appareil à l'autre** : Options → Données → Sauvegarde → exporter un fichier ou un code, puis l'importer sur l'autre appareil. Ferme les autres onglets du jeu avant l'import. S'il manque de la place pour sauvegarder l'état précédent, l'import est refusé sans effacer la progression existante.
 
+**Partager un bac seulement** : dans la salle, ouvre la fiche du vivarium puis « Partager ce vivarium ». Le fichier .vivarium ou le code VIVB contient le bac. Sur l'autre appareil, utilise « Recevoir un vivarium » (📥). L'ajout n'est confirmé qu'après l'enregistrement du contenu et de sa fiche. Ferme les autres onglets du jeu avant l'import. Si la place manque lors d'une sauvegarde de bac, le jeu garde le bac ouvert et propose un export manuel lorsque tu veux retourner à la salle. Les formats VIVB0 et VIVB1 restent pris en charge.
+
 ---
 
 ## Pour les curieux

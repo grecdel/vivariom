@@ -391,7 +391,9 @@ body.dalto-d #c{filter:url(#fdeut)}body.dalto-p #c{filter:url(#fprot)}body.contr
 (()=>{
 // Sauvegardes transactionnelles. Chargé avant toute lecture de la progression.
 const SAVE_PREFIX='biome_';
+let saveWritesBlocked=false;
 const SAVE_JOURNAL='vivariom.import.pending.v1';
+const BAC_JOURNAL='vivariom.bac.pending.v1';
 const SAVE_MAX_BYTES=8*1024*1024;
 const SAVE_MAX_TEXT=Math.ceil(SAVE_MAX_BYTES/3)*4+1024;
 const SAVE_MAX_KEYS=10000;
@@ -457,7 +459,7 @@ function saveRecover(storage){
 function saveTransaction(storage,obj){
   const next=saveValidate(obj).data;saveValidateProgress(next);
   // Un journal antérieur indique une interruption : ne jamais l'écraser.
-  if(storage.getItem(SAVE_JOURNAL)!==null)throw new Error('Une récupération est déjà nécessaire. Recharge le jeu.');
+  if(storage.getItem(SAVE_JOURNAL)!==null||storage.getItem(BAC_JOURNAL)!==null)throw new Error('Une récupération est déjà nécessaire. Recharge le jeu.');
   const previous=saveValidData(saveSnapshot(storage));
   // Si cette écriture échoue (quota), aucune ancienne clé n'a été modifiée.
   try{storage.setItem(SAVE_JOURNAL,JSON.stringify({v:1,data:previous}))}
@@ -471,17 +473,76 @@ function saveTransaction(storage,obj){
     throw new Error("Impossible d'importer cette sauvegarde. La progression précédente a été restaurée.")
   }
 }
-function saveStartup(){
-  try{saveRecover(localStorage);return true}
-  catch(e){
-    const panel=document.createElement('div');
-    panel.setAttribute('role','alert');
-    panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#10150f;color:#fff;padding:24px;display:grid;align-content:center;gap:12px;font:18px system-ui';
-    const message=document.createElement('p');
-    message.textContent='Impossible de récupérer ta sauvegarde. Ne supprime pas les données du navigateur. Ferme les autres onglets Vivariom, puis réessaie.';
-    const retry=document.createElement('button');retry.textContent='Réessayer';retry.onclick=()=>location.reload();
-    panel.append(message,retry);document.body.appendChild(panel);return false;
+// Un ajout de bac ne touche que deux clés : journal minimal, sans recopier la progression.
+function bacJournalRoom(room){
+  if(room===null)return [];
+  if(typeof room!=='string')throw new Error('Journal de bac invalide.');
+  const list=JSON.parse(room);
+  if(!Array.isArray(list)||!list.every(v=>v&&typeof v==='object'&&typeof v.id==='string')||new Set(list.map(v=>v.id)).size!==list.length)
+    throw new Error('Journal de bac invalide.');
+  return list
+}
+function bacJournalValid(id,room,next){
+  if(typeof id!=='string'||!/^v[a-zA-Z0-9_-]+$/.test(id)||typeof next!=='string')throw new Error('Journal de bac invalide.');
+  const old=bacJournalRoom(room),future=bacJournalRoom(next);
+  if(old.some(v=>v.id===id)||future.length!==old.length+1||future[old.length].id!==id||
+     JSON.stringify(future.slice(0,-1))!==JSON.stringify(old))throw new Error('Journal de bac invalide.');
+}
+function bacRecover(storage){
+  const raw=storage.getItem(BAC_JOURNAL);if(raw===null)return false;
+  const j=JSON.parse(raw);
+  if(!j||j.v!==1)throw new Error('Journal de bac invalide.');
+  bacJournalValid(j.id,j.room,j.next);
+  const current=storage.getItem('biome_room');
+  // La récupération ne doit jamais effacer les bacs présents dans l'ancienne salle,
+  // ni réécrire une salle qui ne correspond plus à l'une des deux étapes prévues.
+  if(current!==j.room&&current!==j.next)throw new Error('La salle a changé depuis cet import interrompu.');
+  storage.removeItem('biome_viv_'+j.id);
+  if(j.room===null)storage.removeItem('biome_room');else storage.setItem('biome_room',j.room);
+  storage.removeItem(BAC_JOURNAL);return true
+}
+function bacAppend(storage,id,previousRoom,nextRoom,state){
+  const k='biome_viv_'+id;
+  if(typeof id!=='string'||!/^v[a-zA-Z0-9_-]+$/.test(id)||storage.getItem(k)!==null)
+    throw new Error('Identifiant de vivarium indisponible.');
+  if(storage.getItem(BAC_JOURNAL)!==null||storage.getItem(SAVE_JOURNAL)!==null)
+    throw new Error('Une récupération est nécessaire. Recharge le jeu.');
+  const room=storage.getItem('biome_room');
+  // Refus si la salle a évolué dans un autre onglet.
+  if((room===null?'[]':room)!==JSON.stringify(previousRoom))
+    throw new Error('La salle a changé sur cet appareil. Recharge le jeu avant de réessayer.');
+  const snapshot=JSON.stringify(nextRoom),payload=JSON.stringify(state);
+  bacJournalValid(id,room,snapshot);
+  if(new TextEncoder().encode(payload).byteLength>SAVE_MAX_BYTES)
+    throw new Error('Ce vivarium est trop volumineux.');
+  try{storage.setItem(BAC_JOURNAL,JSON.stringify({v:1,id,room,next:snapshot}))}
+  catch(e){throw new Error('Espace insuffisant pour importer sans risque. La salle reste intacte.')}
+  try{
+    storage.setItem(k,payload);
+    storage.setItem('biome_room',snapshot);
+    storage.removeItem(BAC_JOURNAL);
+  }catch(e){
+    try{bacRecover(storage)}catch(recoveryError){
+      throw new Error('Récupération du bac interrompue : recharge le jeu sans effacer les données.')
+    }
+    throw new Error("Impossible d'ajouter ce vivarium. La salle précédente reste intacte.")
   }
+}
+function saveRecoveryNotice(){
+  if(document.getElementById('saveRecoveryNotice'))return;
+  const panel=document.createElement('div');panel.id='saveRecoveryNotice';
+  panel.setAttribute('role','alert');
+  panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#10150f;color:#fff;padding:24px;display:grid;align-content:center;gap:12px;font:18px system-ui';
+  const message=document.createElement('p');
+  message.textContent='Impossible de récupérer ta sauvegarde. Ne supprime pas les données du navigateur. Ferme les autres onglets Vivariom, puis réessaie.';
+  const retry=document.createElement('button');retry.textContent='Réessayer';retry.onclick=()=>location.reload();
+  panel.append(message,retry);document.body.appendChild(panel);
+}
+function saveStartup(){
+  try{
+    if(localStorage.getItem(SAVE_JOURNAL)!==null&&localStorage.getItem(BAC_JOURNAL)!==null)throw new Error('Deux imports interrompus.');
+    saveRecover(localStorage);bacRecover(localStorage);return true
+  }catch(e){saveRecoveryNotice();return false}
 }
 
 if(!saveStartup())return;
@@ -3126,7 +3187,7 @@ setInterval(syncViewSw,200);
 // ================= MENU DE JEU : titre, campagne, bac à sable =================
 const $=id=>document.getElementById(id);
 const htmlText=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){if(saveWritesBlocked)return false;try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 // progression : niveaux terminés
 let STARS=LS.get('biome_stars',{});
 let done=new Set(LS.get('biome_done',null)||Array.from({length:Math.max(0,unlocked-1)},(_,i)=>i));
@@ -3135,7 +3196,7 @@ function markDone(i){done.add(i);LS.set('biome_done',[...done])}
 function hideAll(){for(const id of ['title','menu','room','vsheet','opts','brief','end','vnav','vstrip'])$(id).style.display='none'}
 
 // ---------- écran titre ----------
-function showTitle(){saveResume();hideAll();state='menu';paused=true;lvl&&lvl.sandbox&&saveCurrent();$('title').style.display='flex';hud()}
+function showTitle(){if(lvl&&lvl.sandbox&&curViv&&!saveCurrent())return;saveResume();hideAll();state='menu';paused=true;$('title').style.display='flex';hud()}
 $('tcamp').onclick=()=>showMenu();
 $('tsand').onclick=()=>showRoom();
 $('tfiche').onclick=()=>openFiches();
@@ -3217,10 +3278,10 @@ const unb64=s=>{if(s[0]!=='R')return unb64raw(s);const p=unb64raw(s.slice(1));le
 const q8=f=>{const u=new Uint8Array(f.length);for(let i=0;i<f.length;i++)u[i]=Math.round(clamp(f[i],0,1)*255);return u};
 const pick=(o,keys)=>{const r={};for(const k of keys)if(o[k]!==undefined)r[k]=o[k];return r};
 function serialize(){
-  const ci=c=>c?colonies.indexOf(c):-1;
+  const ci=c=>c?colonies.indexOf(c):-1,livePlants=plants.filter(p=>p.alive);
   return {v:1,fmt:FMT,soil:SOIL0,T:b64(T),DUG:b64(DUG),NUT:b64(q8(NUT)),WET:b64(q8(WET)),simT,dayClock,DEV:JSON.parse(JSON.stringify(DEV)),
-    plants:plants.filter(p=>p.alive).map(p=>pick(p,['id','col','z','kind','base','h','maxH','e','age','maxAge','fl','hue','aph','wet','virus','taches'])),
-    items:items.filter(it=>!it.dead&&!it.carried).map(it=>Object.assign(pick(it,['type','i','x','y','z','age','val','k','kind','col']),{cs:it.c?(it.c.sp.vid||it.c.sp.id):null,pi:it.p?plants.indexOf(it.p):-1})),
+    plants:livePlants.map(p=>pick(p,['id','col','z','kind','base','h','maxH','e','age','maxAge','fl','hue','aph','wet','virus','taches'])),
+    items:items.filter(it=>!it.dead&&!it.carried).map(it=>Object.assign(pick(it,['type','i','x','y','z','age','val','k','kind','col','sp','hatch','n','ooth','snail']),{cs:it.c?(it.c.sp.vid||it.c.sp.id):null,pi:it.p?livePlants.indexOf(it.p):-1})),
     decos:decos.map(d=>pick(d,['type','i','dz','w','seed','dir','h','moss'])),
     colonies:colonies.map(c=>({wv:c.wsp?c.wsp.vid:null,i:c.i,entr:c.entr,food:c.food,eggs:c.eggs,cells:c.cells,chamber:[...c.chamber],home:c.home,dead:c.dead,jardin:c.jardin||0})),
     journal:JOURNAL.slice(-80),links:null,
@@ -3254,12 +3315,26 @@ const VIV=new Map();
 // racks : nombre d'étagères de la salle (2 au départ, jusqu'à RACK_MAX) ; on en ajoute avec l'emplacement en pointillé
 const RACK_MAX=6;
 const ROOM={list:LS.get('biome_room',[]),racks:LS.get('biome_racks',2)};
-function saveRoom(){LS.set('biome_room',ROOM.list);LS.set('biome_racks',ROOM.racks)}
+function saveRoom(){
+  const ok=LS.set('biome_room',ROOM.list),racksOk=LS.set('biome_racks',ROOM.racks);
+  if(!ok||!racksOk)toast('⚠ Certaines données de la salle n’ont pas été enregistrées : vérifie l’espace de stockage.');
+  return ok&&racksOk
+}
 let curViv=null;
 function vivMax(){return G?G.slots.length:13}
 function sandboxSpecies(){const s=new Set(['plante']);LEVELS.forEach(L=>L.sp.forEach(id=>s.add(id)));s.add('chenille');if(s.has('tenebrion'))s.add('verfarine');if(s.has('rhinoceros'))s.add('verblanc');return [...s]}
-function saveCurrent(){if(!curViv)return;const S=serialize();VIV.set(curViv.id,S);curViv.thumb=thumb();curViv.counts=counts();curViv.wet=surfWet();curViv.temp=temp();curViv.life=simT;
-  LS.set('biome_viv_'+curViv.id,S);saveRoom()}
+function saveCurrent(){
+  if(!curViv)return true;
+  const S=serialize();
+  // La donnée essentielle est écrite atomiquement AVANT les aperçus et les métadonnées.
+  if(!LS.set('biome_viv_'+curViv.id,S)){
+    toast('⚠ Vivarium non enregistré : libère de l’espace ou exporte un code avant de quitter.');
+    say('Sauvegarde impossible. Ton bac est toujours ouvert.',true);return false
+  }
+  VIV.set(curViv.id,S);try{curViv.thumb=thumb()}catch(e){}curViv.counts=counts();curViv.wet=surfWet();curViv.temp=temp();curViv.life=simT;
+  if(!saveRoom())toast('⚠ Vivarium enregistré, mais la fiche de la salle n’a pas pu être mise à jour.');
+  return true
+}
 function loadViv(v){if(VIV.has(v.id))return VIV.get(v.id);const S=LS.get('biome_viv_'+v.id,null);if(S)VIV.set(v.id,S);return S}
 // emplacements : deux racks d'éleveur et un meuble bas, tous contre le mur
 let RW=1180,RH=600,G=null;
@@ -3329,8 +3404,14 @@ function roomDrag(el){const v=ROOM.list.find(o=>o.id===el.dataset.id);let st=nul
 // vignette proportionnée au format, posée sur l'étagère (le Standard remplit l'emplacement)
 function fmtBox(v){const F=FORMATS[v.fmt]||FORMATS.std;if(F===FORMATS.std)return {w:G.VW,h:G.VH,dx:0,dy:0};
   const s=Math.min(G.VW/F.w,G.VH/F.h),w=Math.round(F.w*s),h=Math.round(F.h*s);return {w,h,dx:Math.round((G.VW-w)/2),dy:G.VH-h}}
-function addViv(slot){if(ROOM.list.length>=vivMax())return;fixSlots();const used=new Set(ROOM.list.map(v=>v.slot));const s=(slot&&!used.has(slot)&&G.slots.find(o=>o.id===slot))||freeSlot();if(!s)return;const id='v'+Date.now().toString(36);
-  ROOM.list.push({id,name:'Vivarium '+(ROOM.list.length+1),slot:s.id,fmt:'std',soil:'foret',fresh:true});saveRoom();drawRoom();openSheet(ROOM.list.length-1)}
+function addViv(slot){
+  if(ROOM.list.length>=vivMax())return;fixSlots();
+  const used=new Set(ROOM.list.map(v=>v.slot)),s=(slot&&!used.has(slot)&&G.slots.find(o=>o.id===slot))||freeSlot();if(!s)return;
+  let id;do{id='v'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12)}while(ROOM.list.some(v=>v.id===id)||LS.get('biome_viv_'+id,null)!==null);
+  const v={id,name:'Vivarium '+(ROOM.list.length+1),slot:s.id,fmt:'std',soil:'foret',fresh:true};
+  if(!LS.set('biome_room',[...ROOM.list,v])){toast('⚠ Impossible de créer le vivarium : espace de stockage insuffisant.');return}
+  ROOM.list.push(v);drawRoom();openSheet(ROOM.list.length-1)
+}
 $('rback').onclick=()=>showTitle();
 $('radd').onclick=()=>addViv();
 $('rstyle').onclick=()=>openStyle();
@@ -3354,7 +3435,9 @@ function fillSheet(){const L=ROOM.list,v=L[sheetIdx];if(!v){closeSheet();return}
   sh.querySelector('.sclose').onclick=closeSheet;sh.querySelector('.cin').onclick=()=>{const nv=$('sname').value.replace(/[<>&"'`]/g,'').trim().slice(0,24);if(nv)v.name=nv;saveRoom();closeSheet();enterViv(v)};
   $('sname').onchange=()=>{const nv=$('sname').value.replace(/[<>&"'`]/g,'').trim().slice(0,24);if(nv){v.name=nv;saveRoom();drawRoom()}};
   sh.querySelector('.cdel').onclick=e=>{if(!delArm){delArm=true;e.currentTarget.textContent='⚠ Confirmer';return}
-    ROOM.list.splice(sheetIdx,1);VIV.delete(v.id);try{localStorage.removeItem('biome_viv_'+v.id)}catch(_){}saveRoom();closeSheet();drawRoom()};
+    const next=ROOM.list.filter(item=>item!==v);
+    if(!LS.set('biome_room',next)){toast('⚠ Suppression interrompue : le vivarium est conservé.');delArm=false;e.currentTarget.textContent='🗑';return}
+    ROOM.list.splice(sheetIdx,1);VIV.delete(v.id);try{localStorage.removeItem('biome_viv_'+v.id)}catch(_){toast('⚠ Fiche supprimée ; données résiduelles conservées dans le stockage.')}closeSheet();drawRoom()};
   const gl=sh.querySelector('.cgh.l'),gr=sh.querySelector('.cgh.r');if(gl)gl.onclick=()=>{sheetIdx--;delArm=false;fillSheet();drawRoom()};if(gr)gr.onclick=()=>{sheetIdx++;delArm=false;fillSheet();drawRoom()};
   carFit(sh.querySelector('.cbig'),v,180,138);carFit(gl,prev,120,92);carFit(gr,next,120,92)}
 // carrousel : chaque vignette prend la forme de son format, avec la même règle que dans la salle (fmtBox) :
@@ -3391,13 +3474,13 @@ function enterViv(v){
 let clearArm=0;
 const blv0=$('blv').onclick,brs0=$('brestart').onclick;
 $('blv').onclick=()=>{if(lvl&&lvl.sandbox){goRoom();return}showMenu()};
-function goRoom(){saveCurrent();curViv=null;$('vnav').style.display='none';$('vstrip').style.display='none';showRoom()}
+function goRoom(){if(!saveCurrent()){if(curViv&&!saveWritesBlocked)partagerViv(curViv);return}curViv=null;$('vnav').style.display='none';$('vstrip').style.display='none';showRoom()}
 $('vnsalle').onclick=goRoom;
 $('vnbacs').onclick=()=>{const st=$('vstrip');if(st.style.display==='flex'){st.style.display='none';return}saveCurrent();
   st.innerHTML=ROOM.list.map(v=>`<div class="sv ${v===curViv?'on':''}" data-id="${v.id}">${vivTile(v)}</div>`).join('')+'<span class="tag">glisse →</span>';st.style.display='flex';
-  st.querySelectorAll('.sv').forEach(el=>el.onclick=()=>{const v=ROOM.list.find(o=>o.id===el.dataset.id);st.style.display='none';if(v&&v!==curViv){saveCurrent();enterViv(v)}})};
+  st.querySelectorAll('.sv').forEach(el=>el.onclick=()=>{const v=ROOM.list.find(o=>o.id===el.dataset.id);st.style.display='none';if(v&&v!==curViv){if(saveCurrent())enterViv(v);else if(curViv&&!saveWritesBlocked)partagerViv(curViv)}})};
 $('brestart').onclick=()=>{if(lvl&&lvl.sandbox){const now=performance.now()/1000;if(now-clearArm>4||!clearArm){clearArm=now;say('Toucher encore « Vider » pour tout effacer dans ce vivarium');return}
-    clearArm=0;VIV.delete(curViv.id);try{localStorage.removeItem('biome_viv_'+curViv.id)}catch(_){}enterViv(curViv);return}startLevel(lvlIdx)};
+    clearArm=0;try{localStorage.removeItem('biome_viv_'+curViv.id)}catch(_){toast('⚠ Impossible de vider le vivarium : données conservées.');return}VIV.delete(curViv.id);enterViv(curViv);return}startLevel(lvlIdx)};
 // « Rejouer » (barre du bas et écran de fin) : la sauvegarde en cours est effacée
 for(const id of ['brestart','bretry']){const f=$(id).onclick;$(id).onclick=function(e){if(!(lvl&&lvl.sandbox))clearResume();return f.call(this,e)}}
 // sauvegarde automatique toutes les 30 s et en quittant la page
@@ -3755,6 +3838,7 @@ function saveSummary(obj){const d=obj.data,g=k=>{try{return JSON.parse(d[k])}cat
   const dt=obj.date?new Date(obj.date):null;
   return `${nDone} niveau${nDone>1?'x':''} réussi${nDone>1?'s':''} · ${nStars} ★ · ${nViv} vivarium${nViv>1?'s':''} en bac à sable${dt&&!isNaN(dt)?' · enregistrée le '+dt.toLocaleDateString('fr-FR')+' à '+dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}`}
 function saveBlockAutosave(){
+  saveWritesBlocked=true;
   // Empêche l'ancien état en mémoire de réécrire la progression durant le rechargement.
   const set0=Storage.prototype.setItem,rm0=Storage.prototype.removeItem;
   Storage.prototype.setItem=function(k,v){if(this===localStorage&&String(k).startsWith(SAVE_PREFIX))return;return set0.call(this,k,v)};
@@ -3762,7 +3846,7 @@ function saveBlockAutosave(){
 }
 function saveApply(obj){
   try{saveTransaction(localStorage,obj)}
-  catch(e){if(localStorage.getItem(SAVE_JOURNAL)!==null)saveBlockAutosave();throw e}
+  catch(e){if(localStorage.getItem(SAVE_JOURNAL)!==null||localStorage.getItem(BAC_JOURNAL)!==null){saveBlockAutosave();saveRecoveryNotice()}throw e}
   saveBlockAutosave();location.reload()
 }
 async function saveDownload(code){const d=new Date(),p=n=>String(n).padStart(2,'0'),file=`vivariom-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.vivariom`;
@@ -5320,18 +5404,68 @@ if(window.__sim)window.__sim.milieu=()=>({fruits:items.filter(it=>it.type==='fru
 
 // ---------- outils communs ----------
 async function gz(obj,prefix){const raw=new TextEncoder().encode(JSON.stringify(obj));
+  if(raw.byteLength>SAVE_MAX_BYTES)throw new Error('Ce vivarium est trop volumineux.');
   if(typeof CompressionStream==='function'){const buf=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();return prefix+'1:'+b64enc(new Uint8Array(buf))}
   return prefix+'0:'+b64enc(raw)}
-async function ungz(code,prefix){code=String(code||'').replace(/\s+/g,'');const m=code.match(new RegExp('^'+prefix+'([01]):([A-Za-z0-9+/=]+)$'));if(!m)throw new Error(`Ce n'est pas un code de vivarium (il doit commencer par ${prefix}).`);
+async function ungz(code,prefix){code=String(code||'');
+  if(code.length>SAVE_MAX_TEXT)throw new Error('Code de vivarium trop volumineux.');
+  code=code.replace(/\s+/g,'');const m=code.match(new RegExp('^'+prefix+'([01]):([A-Za-z0-9+/=]+)$'));if(!m)throw new Error(`Ce n'est pas un code de vivarium (il doit commencer par ${prefix}).`);
   let b;try{b=b64dec(m[2])}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}
-  if(m[1]==='1'){if(typeof DecompressionStream!=='function')throw new Error('Ce navigateur ne sait pas lire ce code : mets-le à jour.');try{b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
-  try{return JSON.parse(new TextDecoder().decode(b))}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+  if(b.byteLength>SAVE_MAX_BYTES)throw new Error('Ce vivarium est trop volumineux.');
+  if(m[1]==='1'){if(typeof DecompressionStream!=='function')throw new Error('Ce navigateur ne sait pas lire ce code : mets-le à jour.');try{b=await saveReadBounded(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')))}catch(e){if(e.message.includes('volumineuse'))throw e;throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b))}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+function bacValidateGrid(value,expected,max,name){
+  // Pas d'allocation de la taille annoncée par RLE : somme des plages vérifiée d'abord.
+  if(typeof value!=='string'||value.length>Math.ceil(expected*2/3)*4+8)
+    throw new Error('Grille de vivarium invalide : '+name);
+  let bytes;try{bytes=b64dec(value[0]==='R'?value.slice(1):value)}catch(e){throw new Error('Grille de vivarium illisible : '+name)}
+  let count=0;if(value[0]==='R'){
+    if(bytes.length%2)throw new Error('Grille de vivarium tronquée : '+name);
+    for(let i=0;i<bytes.length;i+=2){if(!bytes[i]||bytes[i+1]>max)throw new Error('Grille de vivarium invalide : '+name);count+=bytes[i];if(count>expected)throw new Error('Grille de vivarium trop grande : '+name)}
+  }else{count=bytes.length;if(bytes.some(x=>x>max))throw new Error('Grille de vivarium invalide : '+name)}
+  if(count!==expected)throw new Error('Dimensions de grille incompatibles : '+name)
+}
+function bacValidateState(S,F){
+  const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  if(!obj(S)||S.v!==1)throw new Error('Version de vivarium inconnue.');
+  const cols=Math.round(F.w/2.5),rows=Math.round(F.h/2.5),n=cols*rows;
+  for(const [k,max] of [['T',6],['DUG',1],['NUT',255],['WET',255]])bacValidateGrid(S[k],n,max,k);
+  const number=v=>typeof v==='number'&&Number.isFinite(v);
+  const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
+  const index=k=>int(k,0,n-1),indexOrNull=k=>k==null||index(k);
+  const list=(a,limit,check)=>Array.isArray(a)&&a.length<=limit&&a.every(check);
+  const arr=(k,limit)=>{if(!list(S[k],limit,obj))throw new Error('Liste de vivarium invalide : '+k);return S[k]};
+  const plants=arr('plants',2048),items=arr('items',8192),decos=arr('decos',2048),creatures=arr('creatures',2048),colonies=arr('colonies',256);
+  if(plants.some(p=>!int(p.id,0,1e9)||!int(p.col,0,cols-1)||!int(p.base,0,rows-1)||!number(p.h)||p.h<0||p.h>rows*4||!obj(p.fl)))
+    throw new Error('Plante invalide dans le vivarium.');
+  if(items.some(p=>typeof p.type!=='string'||!number(p.x)||!number(p.y)||!number(p.age)||!number(p.val)||
+    (p.i!=null&&!int(p.i,0,cols-1))||(p.k!=null&&!index(p.k))||
+    (p.pi!=null&&!int(p.pi,-1,1e9))||(p.type==='oeuf'&&p.n!=null&&!int(p.n,1,100)))||
+     decos.some(d=>!int(d.i,0,cols-1)||!number(d.w)||d.w<=0||d.w>cols*2||
+        (d.type==='tronc'&&(!number(d.h)||d.h<=0||d.h>F.h*2)))||
+     creatures.some(c=>typeof c.id!=='string'||!number(c.x)||!number(c.y)||!number(c.energy)||!int(c.col,-1,colonies.length-1)||
+       (c.plan!=null&&!list(c.plan,n,indexOrNull))||(c.state==='found'&&(c.col<0||!list(c.plan,n,indexOrNull))))||
+     colonies.some(c=>!int(c.i,0,cols-1)||!index(c.entr)||!number(c.food)||!indexOrNull(c.home)||
+       !list(c.chamber,n,indexOrNull)||!list(c.cells,n*4,index)||!list(c.eggs,256,e=>obj(e)&&number(e.t)&&index(e.k))))
+    throw new Error('Objet, créature ou colonie invalide dans le vivarium.');
+  if(S.journal!=null&&!list(S.journal,80,e=>obj(e)&&number(e.t)&&typeof e.ic==='string'&&typeof e.txt==='string'))throw new Error('Journal du vivarium invalide.');
+  // Borne aussi les structures imbriquées et les nombres utilisés par le moteur.
+  let seen=0;function inspect(v,depth){if(++seen>300000||depth>32)throw new Error('Vivarium trop complexe.');
+    if(typeof v==='number'&&(!Number.isFinite(v)||Math.abs(v)>1e12))throw new Error('Valeur de vivarium invalide.');
+    if(v&&typeof v==='object')for(const [k,value] of Object.entries(v)){if(k==='__proto__'||k==='constructor'||k==='prototype')throw new Error('Structure de vivarium invalide.');inspect(value,depth+1)}}
+  // Les dates du carnet sont des millisecondes depuis 1970, donc > 1e12 aujourd'hui.
+  // Les borner séparément évite de refuser un carnet normal.
+  for(const [k,value] of Object.entries(S))if(k!=='journal')inspect({[k]:value},0);else{
+    for(const row of value||[]){const {d,...rest}=row;if(d!=null&&(!number(d)||Math.abs(d)>8.64e15))throw new Error('Date de journal invalide.');inspect(rest,1)}
+  }
+  return S
+}
 function ovl(id){let O=$(id);if(!O){O=document.createElement('div');O.id=id;O.className='ov';document.body.appendChild(O)}O.style.display='flex';return O}
 const esc=s=>String(s).replace(/[<>&"'`]/g,'');
 
 // ---------- 26. partager un vivarium ----------
 async function partagerViv(v){const S=v===curViv&&state==='play'?serialize():loadViv(v);if(!S){toast('Ce vivarium est encore vide : entre dedans d\'abord.');return}
-  const code=await gz({app:'vivariom-bac',name:v.name,fmt:v.fmt,soil:v.soil,climat:v.climat,etiq:v.etiq,thumb:v.thumb,S},'VIVB');const O=ovl('partp');
+  let code;try{code=await gz({app:'vivariom-bac',name:v.name,fmt:v.fmt,soil:v.soil,climat:v.climat,etiq:v.etiq,thumb:v.thumb,S},'VIVB')}catch(e){toast('⚠ Export impossible : '+htmlText(e.message));return}const O=ovl('partp');
   O.innerHTML=`<div class="box"><div class="mhead"><h1>📤 Partager « ${esc(v.name)} »</h1><button class="back" id="pclose">Fermer</button></div>
    <p class="dim">Envoie ce code (ou le fichier) à un ami : dans sa grande salle, il touche 📥 et le colle. Son vivarium sera la copie exacte du tien, avec ses bêtes.</p>
    <textarea id="pcode" readonly rows="5">${code}</textarea><p class="dim">${Math.round(code.length/1024)} Ko</p>
@@ -5342,22 +5476,43 @@ async function partagerViv(v){const S=v===curViv&&state==='play'?serialize():loa
   $('pfile').onclick=async()=>{const blob=new Blob([code+'\n'],{type:'text/plain'}),file=esc(v.name).replace(/\s+/g,'-')+'.vivarium';const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
     if(dl){await dl.save({filename:file,data:blob});$('pmsg').textContent='✔ Fichier enregistré';return}const u=URL.createObjectURL(blob),A=document.createElement('a');A.href=u;A.download=file;document.body.appendChild(A);A.click();A.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);$('pmsg').textContent='✔ Fichier téléchargé'}}
 function importerViv(){const O=ovl('partp');
-  O.innerHTML=`<div class="box"><div class="mhead"><h1>📥 Recevoir un vivarium</h1><button class="back" id="pclose">Fermer</button></div><p class="dim">Colle le code reçu (il commence par VIVB), ou choisis le fichier .vivarium.</p>
+  O.innerHTML=`<div class="box"><div class="mhead"><h1>📥 Recevoir un vivarium</h1><button class="back" id="pclose">Fermer</button></div><p class="dim">Colle le code reçu (il commence par VIVB), ou choisis le fichier .vivarium. Ferme les autres onglets Vivariom avant l’import.</p>
    <textarea id="pcode" rows="5" placeholder="VIVB1:…"></textarea><button class="btn" id="pok">Ajouter à la salle</button><label class="btn2" style="display:block;text-align:center">📂 Choisir un fichier<input type="file" id="pfile" accept=".vivarium,.txt,text/plain" style="display:none"></label><p class="dim" id="pmsg"></p></div>`;
-  $('pclose').onclick=()=>{O.style.display='none'};
-  const go=async code=>{try{const o=await ungz(code,'VIVB');if(o.app!=='vivariom-bac'||!o.S)throw new Error("Ce n'est pas un vivarium Vivariom.");
-      if(ROOM.list.length>=vivMax()||!freeSlot())throw new Error('Plus de place dans la salle : ajoute une étagère ou retire un bac.');
+  const dialog=$('pcode'),button=$('pok'),file=$('pfile'),msg=$('pmsg');let busy=false,closed=false;
+  const live=()=>!closed&&$('pcode')===dialog&&O.style.display!=='none';
+  $('pclose').onclick=()=>{closed=true;O.style.display='none'};
+  const go=async read=>{if(busy||!live())return;busy=true;button.disabled=true;dialog.disabled=true;file.disabled=true;msg.textContent='Vérification du vivarium…';
+    try{const code=await read();if(!live())return;const o=await ungz(code,'VIVB');if(!live())return;
+      if(!o||o.app!=='vivariom-bac'||!o.S)throw new Error("Ce n'est pas un vivarium Vivariom.");
+      const s=freeSlot();if(ROOM.list.length>=vivMax()||!s)throw new Error('Plus de place dans la salle : ajoute une étagère ou retire un bac.');
       const own=(O,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(O,k);
-      if(!own(FORMATS,o.fmt))o.fmt='std';if(!own(SOILS,o.soil))o.soil='foret';if(!own(CLIMATS,o.climat))o.climat=undefined;if(!ETIQS.includes(o.etiq))o.etiq=undefined;
-      const S=o.S;if(!S||typeof S!=='object'||!Array.isArray(S.plants)||!Array.isArray(S.items)||!Array.isArray(S.decos)||!Array.isArray(S.creatures)||!Array.isArray(S.colonies))throw new Error("Ce n'est pas un vivarium Vivariom.");
-      S.fmt=o.fmt;S.soil=o.soil;S.plants=S.plants.filter(p=>p&&(p.kind==null||own(PLANTS,p.kind)));S.decos=S.decos.filter(d=>d&&own(DECOS,d.type));
-      S.items=S.items.filter(it=>it&&typeof it.type==='string'&&/^[a-z]+$/.test(it.type));S.creatures=S.creatures.filter(c=>c&&typeof c.id==='string'&&spOf(c.id));
+      // Les codes historiques contiennent fmt/soil dans l'état même lorsque l'enveloppe les omet.
+      const fmt=o.fmt??o.S.fmt??'std',soil=o.soil??o.S.soil??'foret';
+      if(!own(FORMATS,fmt)||!own(SOILS,soil)||(o.S.fmt!=null&&o.S.fmt!==fmt)||(o.S.soil!=null&&o.S.soil!==soil))
+        throw new Error('Format ou sol du vivarium incompatible.');
+      if(!own(CLIMATS,o.climat))o.climat=undefined;if(!ETIQS.includes(o.etiq))o.etiq=undefined;
+      const S=bacValidateState(o.S,FORMATS[fmt]);S.fmt=fmt;S.soil=soil;
+      const species=id=>typeof id==='string'&&(own(VSP,id)||own(SPI,id));
+      if(S.plants.some(p=>p.kind!=null&&!own(PLANTS,p.kind))||S.decos.some(d=>!own(DECOS,d.type))||
+         S.items.some(it=>!['litiere','graine','cadavre','miellat','oeuf','fruit'].includes(it.type)||
+            (it.cs!=null&&!species(it.cs))||(it.sp!=null&&!species(it.sp)))||
+         S.creatures.some(c=>!species(c.id))||S.colonies.some(c=>c.wv!=null&&!own(VSP,c.wv)))
+        throw new Error('Ce vivarium contient des espèces ou objets inconnus de cette version.');
+      // Un ancien export peut conserver une référence à une plante morte ou une case nulle.
+      // Au lieu de décaler les autres entités, neutralise uniquement la référence impossible.
+      for(const it of S.items)if(it.pi>=S.plants.length)it.pi=-1;
+      for(const c of S.colonies)c.chamber=c.chamber.filter(k=>k!==null);
       if(S.DEV&&typeof S.DEV==='object'){const D={};for(const k in DEV){if(!S.DEV[k]||typeof S.DEV[k]!=='object')continue;D[k]={};for(const q in DEV[k])if(typeof S.DEV[k][q]===typeof DEV[k][q])D[k][q]=S.DEV[k][q]}S.DEV=D}else S.DEV=undefined;
-      fixSlots();const s=freeSlot(),id='v'+Date.now().toString(36),v={id,name:esc(o.name||'Vivarium reçu').slice(0,24),slot:s.id,fmt:o.fmt||'std',soil:o.soil||'foret',climat:o.climat,etiq:o.etiq,thumb:typeof o.thumb==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(o.thumb)?o.thumb:undefined};
-      if(Array.isArray(o.S.journal))o.S.journal=o.S.journal.map(e=>({t:+e.t||0,n:+e.n||1,ic:esc(e.ic).slice(0,4),txt:esc(e.txt).slice(0,160)}));
-      ROOM.list.push(v);VIV.set(id,o.S);LS.set('biome_viv_'+id,o.S);saveRoom();O.style.display='none';drawRoom();toast(`📥 « ${v.name} » est arrivé dans la salle`)}catch(e){$('pmsg').textContent='⚠ '+e.message}};
-  $('pok').onclick=()=>go($('pcode').value);
-  $('pfile').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(go)}}
+      let id;do{id='v'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12)}while(ROOM.list.some(v=>v.id===id)||localStorage.getItem('biome_viv_'+id)!==null);
+      const v={id,name:esc(typeof o.name==='string'?o.name:'Vivarium reçu').slice(0,24),slot:s.id,fmt,soil,climat:o.climat,etiq:o.etiq,thumb:typeof o.thumb==='string'&&o.thumb.length<500000&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(o.thumb)?o.thumb:undefined};
+      if(Array.isArray(S.journal))S.journal=S.journal.map(e=>({t:e.t,n:Number.isFinite(e.n)?e.n:1,ic:e.ic.slice(0,16),txt:e.txt.slice(0,500),...(e.d!=null?{d:e.d}:{})}));
+      // Ne change pas l'état en mémoire ou l'écran avant la validation du stockage.
+      bacAppend(localStorage,id,ROOM.list,[...ROOM.list,v],S);
+      ROOM.list.push(v);VIV.set(id,S);O.style.display='none';closed=true;drawRoom();toast(`📥 « ${htmlText(v.name)} » est arrivé dans la salle`)
+    }catch(e){if(localStorage.getItem(BAC_JOURNAL)!==null){saveBlockAutosave();saveRecoveryNotice()}if(live())msg.textContent='⚠ '+e.message}
+    finally{busy=false;if(live()){button.disabled=false;dialog.disabled=false;file.disabled=false}}};
+  button.onclick=()=>go(()=>dialog.value);
+  file.onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;go(()=>{if(f.size>SAVE_MAX_TEXT)throw new Error('Fichier de vivarium trop volumineux.');return f.text()})}}
 $('radd').insertAdjacentHTML('beforebegin','<button class="back" id="rimp" title="Recevoir un vivarium">📥</button><button class="back" id="ralb" title="Album photo">🖼</button>');
 $('rimp').onclick=()=>importerViv();
 
@@ -5385,13 +5540,13 @@ function remplirModele(M){const keep=tool,sx=WW/(M.plantes.length+1);
   tool=keep;refreshPalette();jlog('📦','Vivarium préparé : modèle '+M.nom)}
 
 // ---------- 30. le vivarium vit pendant ton absence ----------
-{const sc=saveCurrent;saveCurrent=function(){if(curViv)curViv.vu=Date.now();sc()}}
+{const sc=saveCurrent;saveCurrent=function(){if(curViv)curViv.vu=Date.now();return sc()}}
 function rattrapage(v){const ms=Date.now()-(v.vu||Date.now());if(ms<60000)return;
   const sim=Math.min(300,ms/1000/12),n0=counts(),j0=JOURNAL.length;let fait=0;const O=ovl('absp');
   O.innerHTML=`<div class="box" style="text-align:center"><h1>⏳ Pendant ton absence…</h1><p class="dim" id="abst">Le vivarium a continué de vivre.</p><div class="cbar"><i id="absb" style="width:0%"></i></div></div>`;
   paused=true;const step=()=>{const t0=performance.now();while(fait<sim&&performance.now()-t0<30){update(1/15);fait+=1/15}$('absb').style.width=(fait/sim*100)+'%';
     if(fait<sim){setTimeout(step,0);return}
-    const n1=counts(),dif=Object.keys({...n0,...n1}).filter(k=>FICHES[k]&&(n1[k]||0)!==(n0[k]||0)).map(k=>`${FICHES[k].ic} ${(n0[k]||0)}→${n1[k]||0}`).join(' · '),ev=JOURNAL.slice(j0).slice(-6).map(e=>`${e.ic} ${e.txt}`).join('<br>');
+    const n1=counts(),dif=Object.keys({...n0,...n1}).filter(k=>FICHES[k]&&(n1[k]||0)!==(n0[k]||0)).map(k=>`${FICHES[k].ic} ${(n0[k]||0)}→${n1[k]||0}`).join(' · '),ev=JOURNAL.slice(j0).slice(-6).map(e=>`${htmlText(e.ic)} ${htmlText(e.txt)}`).join('<br>');
     const h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60;
     O.innerHTML=`<div class="box"><div class="mhead"><h1>⏳ Pendant ton absence</h1></div><p>Tu es parti ${h?h+' h ':''}${m} min : le vivarium a vécu <b>${fmt(sim)}</b> de plus.</p>${dif?`<p>${dif}</p>`:'<p class="dim">Rien n\'a changé dans les populations.</p>'}${ev?`<p class="dim">${ev}</p>`:''}<button class="btn" id="absok">Voir le vivarium</button></div>`;
     $('absok').onclick=()=>{O.style.display='none';paused=false;last=performance.now()}};
@@ -5412,7 +5567,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.class
 {const jl=jlog;jlog=function(ic,txt){jl(ic,txt);const L=JOURNAL[JOURNAL.length-1];if(L&&!L.d)L.d=Date.now()}}
 $('vnjournal').onclick=()=>{const J=$('journal');if(J.style.display==='flex'){J.style.display='none';return}
   const dd=d=>{const x=new Date(d);return x.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' '+x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
-  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${e.d?dd(e.d):fmtT(e.t)}</span><span class="ji">${e.ic}</span><span>${e.txt}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
+  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${e.d?dd(e.d):fmtT(e.t)}</span><span class="ji">${htmlText(e.ic)}</span><span>${htmlText(e.txt)}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
   J.innerHTML=`<div class="box"><div class="mhead"><h1>📓 Carnet de bord</h1><button class="back" id="jclose">Fermer</button></div><p class="dim">Naissances, chasses, extinctions… avec la date et l'heure.</p><div class="jlist">${rows}</div></div>`;J.style.display='flex';
   $('jclose').onclick=()=>{J.style.display='none'}};
 

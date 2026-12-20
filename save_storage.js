@@ -1,6 +1,8 @@
 // Sauvegardes transactionnelles. Chargé avant toute lecture de la progression.
 const SAVE_PREFIX='biome_';
+let saveWritesBlocked=false;
 const SAVE_JOURNAL='vivariom.import.pending.v1';
+const BAC_JOURNAL='vivariom.bac.pending.v1';
 const SAVE_MAX_BYTES=8*1024*1024;
 const SAVE_MAX_TEXT=Math.ceil(SAVE_MAX_BYTES/3)*4+1024;
 const SAVE_MAX_KEYS=10000;
@@ -66,7 +68,7 @@ function saveRecover(storage){
 function saveTransaction(storage,obj){
   const next=saveValidate(obj).data;saveValidateProgress(next);
   // Un journal antérieur indique une interruption : ne jamais l'écraser.
-  if(storage.getItem(SAVE_JOURNAL)!==null)throw new Error('Une récupération est déjà nécessaire. Recharge le jeu.');
+  if(storage.getItem(SAVE_JOURNAL)!==null||storage.getItem(BAC_JOURNAL)!==null)throw new Error('Une récupération est déjà nécessaire. Recharge le jeu.');
   const previous=saveValidData(saveSnapshot(storage));
   // Si cette écriture échoue (quota), aucune ancienne clé n'a été modifiée.
   try{storage.setItem(SAVE_JOURNAL,JSON.stringify({v:1,data:previous}))}
@@ -80,15 +82,74 @@ function saveTransaction(storage,obj){
     throw new Error("Impossible d'importer cette sauvegarde. La progression précédente a été restaurée.")
   }
 }
-function saveStartup(){
-  try{saveRecover(localStorage);return true}
-  catch(e){
-    const panel=document.createElement('div');
-    panel.setAttribute('role','alert');
-    panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#10150f;color:#fff;padding:24px;display:grid;align-content:center;gap:12px;font:18px system-ui';
-    const message=document.createElement('p');
-    message.textContent='Impossible de récupérer ta sauvegarde. Ne supprime pas les données du navigateur. Ferme les autres onglets Vivariom, puis réessaie.';
-    const retry=document.createElement('button');retry.textContent='Réessayer';retry.onclick=()=>location.reload();
-    panel.append(message,retry);document.body.appendChild(panel);return false;
+// Un ajout de bac ne touche que deux clés : journal minimal, sans recopier la progression.
+function bacJournalRoom(room){
+  if(room===null)return [];
+  if(typeof room!=='string')throw new Error('Journal de bac invalide.');
+  const list=JSON.parse(room);
+  if(!Array.isArray(list)||!list.every(v=>v&&typeof v==='object'&&typeof v.id==='string')||new Set(list.map(v=>v.id)).size!==list.length)
+    throw new Error('Journal de bac invalide.');
+  return list
+}
+function bacJournalValid(id,room,next){
+  if(typeof id!=='string'||!/^v[a-zA-Z0-9_-]+$/.test(id)||typeof next!=='string')throw new Error('Journal de bac invalide.');
+  const old=bacJournalRoom(room),future=bacJournalRoom(next);
+  if(old.some(v=>v.id===id)||future.length!==old.length+1||future[old.length].id!==id||
+     JSON.stringify(future.slice(0,-1))!==JSON.stringify(old))throw new Error('Journal de bac invalide.');
+}
+function bacRecover(storage){
+  const raw=storage.getItem(BAC_JOURNAL);if(raw===null)return false;
+  const j=JSON.parse(raw);
+  if(!j||j.v!==1)throw new Error('Journal de bac invalide.');
+  bacJournalValid(j.id,j.room,j.next);
+  const current=storage.getItem('biome_room');
+  // La récupération ne doit jamais effacer les bacs présents dans l'ancienne salle,
+  // ni réécrire une salle qui ne correspond plus à l'une des deux étapes prévues.
+  if(current!==j.room&&current!==j.next)throw new Error('La salle a changé depuis cet import interrompu.');
+  storage.removeItem('biome_viv_'+j.id);
+  if(j.room===null)storage.removeItem('biome_room');else storage.setItem('biome_room',j.room);
+  storage.removeItem(BAC_JOURNAL);return true
+}
+function bacAppend(storage,id,previousRoom,nextRoom,state){
+  const k='biome_viv_'+id;
+  if(typeof id!=='string'||!/^v[a-zA-Z0-9_-]+$/.test(id)||storage.getItem(k)!==null)
+    throw new Error('Identifiant de vivarium indisponible.');
+  if(storage.getItem(BAC_JOURNAL)!==null||storage.getItem(SAVE_JOURNAL)!==null)
+    throw new Error('Une récupération est nécessaire. Recharge le jeu.');
+  const room=storage.getItem('biome_room');
+  // Refus si la salle a évolué dans un autre onglet.
+  if((room===null?'[]':room)!==JSON.stringify(previousRoom))
+    throw new Error('La salle a changé sur cet appareil. Recharge le jeu avant de réessayer.');
+  const snapshot=JSON.stringify(nextRoom),payload=JSON.stringify(state);
+  bacJournalValid(id,room,snapshot);
+  if(new TextEncoder().encode(payload).byteLength>SAVE_MAX_BYTES)
+    throw new Error('Ce vivarium est trop volumineux.');
+  try{storage.setItem(BAC_JOURNAL,JSON.stringify({v:1,id,room,next:snapshot}))}
+  catch(e){throw new Error('Espace insuffisant pour importer sans risque. La salle reste intacte.')}
+  try{
+    storage.setItem(k,payload);
+    storage.setItem('biome_room',snapshot);
+    storage.removeItem(BAC_JOURNAL);
+  }catch(e){
+    try{bacRecover(storage)}catch(recoveryError){
+      throw new Error('Récupération du bac interrompue : recharge le jeu sans effacer les données.')
+    }
+    throw new Error("Impossible d'ajouter ce vivarium. La salle précédente reste intacte.")
   }
+}
+function saveRecoveryNotice(){
+  if(document.getElementById('saveRecoveryNotice'))return;
+  const panel=document.createElement('div');panel.id='saveRecoveryNotice';
+  panel.setAttribute('role','alert');
+  panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#10150f;color:#fff;padding:24px;display:grid;align-content:center;gap:12px;font:18px system-ui';
+  const message=document.createElement('p');
+  message.textContent='Impossible de récupérer ta sauvegarde. Ne supprime pas les données du navigateur. Ferme les autres onglets Vivariom, puis réessaie.';
+  const retry=document.createElement('button');retry.textContent='Réessayer';retry.onclick=()=>location.reload();
+  panel.append(message,retry);document.body.appendChild(panel);
+}
+function saveStartup(){
+  try{
+    if(localStorage.getItem(SAVE_JOURNAL)!==null&&localStorage.getItem(BAC_JOURNAL)!==null)throw new Error('Deux imports interrompus.');
+    saveRecover(localStorage);bacRecover(localStorage);return true
+  }catch(e){saveRecoveryNotice();return false}
 }

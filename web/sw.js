@@ -1,5 +1,5 @@
-// Vivariom — fonctionnement hors ligne. Version cbda7207dc (changée à chaque assemblage).
-const CACHE='vivariom-cbda7207dc';
+// Vivariom — fonctionnement hors ligne. Version e6a528c9d6 (changée à chaque assemblage).
+const CACHE='vivariom-e6a528c9d6';
 const FILES=['./','index.html','manifest.webmanifest','icones/icone-192.png','icones/icone-512.png','icones/icone-192-masque.png','icones/icone-512-masque.png','icones/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('vivariom-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
