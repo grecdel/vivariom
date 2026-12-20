@@ -1,5 +1,6 @@
 // ================= MENU DE JEU : titre, campagne, bac à sable =================
 const $=id=>document.getElementById(id);
+const htmlText=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 // progression : niveaux terminés
 let STARS=LS.get('biome_stars',{});
@@ -150,7 +151,7 @@ function fixSlots(){G=roomGeom();const used=new Set();for(const v of ROOM.list){
   for(const v of ROOM.list)if(!v.slot){const s=G.slots.find(s=>!used.has(s.id));if(s){v.slot=s.id;used.add(s.id)}}saveRoom()}
 let roomMode='salle';
 function showRoom(){hideAll();state='menu';paused=true;$('room').style.display='block';fixSlots();drawRoom();const sc=$('rscroll');if(!sc.dataset.init){sc.dataset.init=1;sc.scrollLeft=Math.max(0,240+150-W/2)}}
-function vivTile(v,cls=''){return `<div class="viv ${cls}" data-id="${v.id}">${v.thumb?`<img src="${v.thumb}">`:'<div class="vempty">vide</div>'}<i class="vlid"></i><span class="vtag">${v.name}</span></div>`}
+function vivTile(v,cls=''){return `<div class="viv ${cls}" data-id="${v.id}">${v.thumb?`<img src="${v.thumb}">`:'<div class="vempty">vide</div>'}<i class="vlid"></i><span class="vtag">${htmlText(v.name)}</span></div>`}
 function alertOf(v){const c=v.counts||{},n=Object.values(c).reduce((a,b)=>a+b,0);if(!v.thumb)return '';if(n===0)return 'vide';if(v.wet!=null&&v.wet<0.18)return '⚠ sol sec';if(v.wet!=null&&v.wet>0.85)return '⚠ trop humide';if(!c.plante)return '⚠ plus de plantes';return ''}
 function popTxt(v){return Object.entries(v.counts||{}).filter(([k,n])=>n>0&&FICHES[k]).map(([k,n])=>`${FICHES[k].ic} ${n}`).join(' · ')||'—'}
 function drawRoom(){const max=vivMax();
@@ -177,7 +178,7 @@ function drawRoom(){const max=vivMax();
   const ra=R.querySelector('.raddr');if(ra)ra.onclick=()=>{ROOM.racks=G.racks.length+1;saveRoom();fixSlots();drawRoom();const sc=$('rscroll');sc.scrollTo({left:Math.max(0,G.racks[G.racks.length-1].x+150-sc.clientWidth/2),behavior:'smooth'})};
   const rd=R.querySelector('.rdel');if(rd)rd.onclick=()=>{ROOM.racks=G.racks.length-1;saveRoom();fixSlots();drawRoom()}}
 function drawList(){const max=vivMax();let h='<div class="lgrid">';
-  for(const v of ROOM.list){const al=alertOf(v);h+=`<div class="lcard" data-id="${v.id}">${vivTile(v)}<div class="nm">${v.name}</div><div class="st ${al?'warn':''}">${al||popTxt(v)}</div></div>`}
+  for(const v of ROOM.list){const al=alertOf(v);h+=`<div class="lcard" data-id="${v.id}">${vivTile(v)}<div class="nm">${htmlText(v.name)}</div><div class="st ${al?'warn':''}">${al||popTxt(v)}</div></div>`}
   if(ROOM.list.length<max)h+=`<div class="lcard add" id="ladd"><div class="addb">＋ Nouveau</div></div>`;
   $('rlist').innerHTML=h+'</div>';
   $('rlist').querySelectorAll('.lcard[data-id]').forEach(c=>c.onclick=()=>enterViv(ROOM.list.find(v=>v.id===c.dataset.id)));
@@ -217,7 +218,7 @@ function fillSheet(){const L=ROOM.list,v=L[sheetIdx];if(!v){closeSheet();return}
   const prev=L[sheetIdx-1],next=L[sheetIdx+1];
   $('rsheet').innerHTML=`<div class="grab"></div><button class="sclose">✕</button><div class="car">${prev?`<div class="cgh l">${vivTile(prev)}</div>`:''}${next?`<div class="cgh r">${vivTile(next)}</div>`:''}<div class="cbig">${vivTile(v)}</div></div>
    <div class="cdots">${L.map((o,i)=>`<i class="${i===sheetIdx?'on':''}"></i>`).join('')}</div>
-   <div class="cinfo"><div class="cname"><input id="sname" value="${v.name.replace(/"/g,'&quot;')}" maxlength="24"><span class="tag">${s?s.lab:''}</span></div>
+   <div class="cinfo"><div class="cname"><input id="sname" value="${htmlText(v.name)}" maxlength="24"><span class="tag">${s?s.lab:''}</span></div>
    <div class="tag">Diversité · ${nsp} espèce${nsp>1?'s':''}</div><div class="bar2"><i style="width:${Math.min(100,nsp*14)}%;background:#8bff6a"></i></div>
    <div class="tag">Humidité du sol · ${v.wet!=null?Math.round(v.wet*100)+' %':'—'}${v.temp!=null?` · 🌡 ${v.temp.toFixed(1)} °C`:''}</div><div class="bar2"><i style="width:${v.wet!=null?v.wet*100:0}%;background:#4ab0ff"></i></div>
    <div class="tag">${popTxt(v)}${alertOf(v)?` · <span class="warnt">${alertOf(v)}</span>`:''}</div>

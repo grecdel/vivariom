@@ -389,6 +389,102 @@ body.dalto-d #c{filter:url(#fdeut)}body.dalto-p #c{filter:url(#fprot)}body.contr
 <div id="fiches" class="ov"><header><h1>Fiches des espèces</h1><button id="ffermer">Fermer ✕</button></header><div id="fgrid"></div></div>
 <script>
 (()=>{
+// Sauvegardes transactionnelles. Chargé avant toute lecture de la progression.
+const SAVE_PREFIX='biome_';
+const SAVE_JOURNAL='vivariom.import.pending.v1';
+const SAVE_MAX_BYTES=8*1024*1024;
+const SAVE_MAX_TEXT=Math.ceil(SAVE_MAX_BYTES/3)*4+1024;
+const SAVE_MAX_KEYS=10000;
+function saveValidData(data){
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Données de sauvegarde invalides.');
+  const keys=Object.keys(data);
+  if(keys.length>SAVE_MAX_KEYS)throw new Error('Trop de données dans cette sauvegarde.');
+  for(const key of keys){
+    if(!key.startsWith(SAVE_PREFIX)||key.length>SAVE_MAX_BYTES||typeof data[key]!=='string')
+      throw new Error('Clé ou valeur de sauvegarde invalide.');
+  }
+  return data;
+}
+// Refuse les structures connues qui feraient planter le jeu dès l'ouverture.
+function saveValidateProgress(data){
+  const has=k=>Object.prototype.hasOwnProperty.call(data,k);
+  const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  const read=(k,valid)=>{if(!has(k))return;let v;try{v=JSON.parse(data[k])}catch(e){throw new Error('Donnée invalide : '+k)}
+    if(!valid(v))throw new Error('Donnée invalide : '+k)};
+  const int=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+  read('biome_unlocked',v=>int(v,1,10000));
+  read('biome_done',v=>Array.isArray(v)&&v.every(i=>int(i,0,10000)));
+  for(const key of ['biome_stars','biome_stars_x'])read(key,v=>object(v)&&Object.values(v).every(n=>int(n,0,3)));
+  for(const key of ['biome_opts','biome_style','biome_ach','biome_defis','biome_jours','biome_vsel','biome_decouv','biome_camille'])
+    read(key,v=>object(v)&&!Object.prototype.hasOwnProperty.call(v,'__proto__'));
+  read('biome_opts',v=>!hasOwn(v,'vol')||(typeof v.vol==='number'&&Number.isFinite(v.vol)&&v.vol>=0&&v.vol<=100));
+  read('biome_racks',v=>int(v,2,6));
+  read('biome_room',v=>Array.isArray(v)&&v.every(r=>object(r)&&typeof r.name==='string'&&typeof r.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(r.id)&&
+    (r.thumb==null||r.thumb===''||typeof r.thumb==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(r.thumb))&&
+    (r.etiq==null||r.etiq===''||typeof r.etiq==='string'&&/^#[a-fA-F0-9]{6}$/.test(r.etiq))));
+  read('biome_couve',v=>object(v)&&Array.isArray(v.eggs)&&Array.isArray(v.born));
+  read('biome_carnet',Array.isArray);
+}
+function hasOwn(obj,key){return Object.prototype.hasOwnProperty.call(obj,key)}
+function saveValidate(obj){
+  if(!obj||obj.app!=='vivariom')throw new Error("Ce n'est pas une sauvegarde Vivariom.");
+  if(obj.v!==1)throw new Error('Version de sauvegarde non prise en charge.');
+  saveValidData(obj.data);
+  if(new TextEncoder().encode(JSON.stringify(obj)).byteLength>SAVE_MAX_BYTES)throw new Error('Sauvegarde trop volumineuse.');
+  return obj;
+}
+function saveSnapshot(storage){
+  const data=Object.create(null);
+  for(let i=0;i<storage.length;i++){
+    const key=storage.key(i);
+    if(key&&key.startsWith(SAVE_PREFIX)){const value=storage.getItem(key);if(value!==null)data[key]=value}
+  }
+  return data;
+}
+function saveReplace(storage,data){
+  for(const key of Object.keys(saveSnapshot(storage)))storage.removeItem(key);
+  for(const [key,value] of Object.entries(data))storage.setItem(key,value);
+}
+function saveRecover(storage){
+  const journal=storage.getItem(SAVE_JOURNAL);
+  if(journal===null)return false;
+  const previous=JSON.parse(journal);
+  if(!previous||previous.v!==1)throw new Error('Journal de récupération invalide.');
+  saveReplace(storage,saveValidData(previous.data));
+  storage.removeItem(SAVE_JOURNAL);
+  return true;
+}
+function saveTransaction(storage,obj){
+  const next=saveValidate(obj).data;saveValidateProgress(next);
+  // Un journal antérieur indique une interruption : ne jamais l'écraser.
+  if(storage.getItem(SAVE_JOURNAL)!==null)throw new Error('Une récupération est déjà nécessaire. Recharge le jeu.');
+  const previous=saveValidData(saveSnapshot(storage));
+  // Si cette écriture échoue (quota), aucune ancienne clé n'a été modifiée.
+  try{storage.setItem(SAVE_JOURNAL,JSON.stringify({v:1,data:previous}))}
+  catch(e){throw new Error("Espace insuffisant pour importer sans risque. La progression actuelle est intacte.")}
+  try{
+    saveReplace(storage,next);
+    storage.removeItem(SAVE_JOURNAL); // Point de validation.
+  }catch(e){
+    try{saveRecover(storage)}
+    catch(recoveryError){throw new Error("Récupération interrompue : le journal est conservé. Ne supprime pas les données du navigateur et recharge le jeu.")}
+    throw new Error("Impossible d'importer cette sauvegarde. La progression précédente a été restaurée.")
+  }
+}
+function saveStartup(){
+  try{saveRecover(localStorage);return true}
+  catch(e){
+    const panel=document.createElement('div');
+    panel.setAttribute('role','alert');
+    panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#10150f;color:#fff;padding:24px;display:grid;align-content:center;gap:12px;font:18px system-ui';
+    const message=document.createElement('p');
+    message.textContent='Impossible de récupérer ta sauvegarde. Ne supprime pas les données du navigateur. Ferme les autres onglets Vivariom, puis réessaie.';
+    const retry=document.createElement('button');retry.textContent='Réessayer';retry.onclick=()=>location.reload();
+    panel.append(message,retry);document.body.appendChild(panel);return false;
+  }
+}
+
+if(!saveStartup())return;
 const cv=document.getElementById('c'),mainCtx=cv.getContext('2d');let ctx=mainCtx;
 let W=0,H=0,DPR=1;
 const TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -3029,6 +3125,7 @@ setInterval(syncViewSw,200);
 
 // ================= MENU DE JEU : titre, campagne, bac à sable =================
 const $=id=>document.getElementById(id);
+const htmlText=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 // progression : niveaux terminés
 let STARS=LS.get('biome_stars',{});
@@ -3179,7 +3276,7 @@ function fixSlots(){G=roomGeom();const used=new Set();for(const v of ROOM.list){
   for(const v of ROOM.list)if(!v.slot){const s=G.slots.find(s=>!used.has(s.id));if(s){v.slot=s.id;used.add(s.id)}}saveRoom()}
 let roomMode='salle';
 function showRoom(){hideAll();state='menu';paused=true;$('room').style.display='block';fixSlots();drawRoom();const sc=$('rscroll');if(!sc.dataset.init){sc.dataset.init=1;sc.scrollLeft=Math.max(0,240+150-W/2)}}
-function vivTile(v,cls=''){return `<div class="viv ${cls}" data-id="${v.id}">${v.thumb?`<img src="${v.thumb}">`:'<div class="vempty">vide</div>'}<i class="vlid"></i><span class="vtag">${v.name}</span></div>`}
+function vivTile(v,cls=''){return `<div class="viv ${cls}" data-id="${v.id}">${v.thumb?`<img src="${v.thumb}">`:'<div class="vempty">vide</div>'}<i class="vlid"></i><span class="vtag">${htmlText(v.name)}</span></div>`}
 function alertOf(v){const c=v.counts||{},n=Object.values(c).reduce((a,b)=>a+b,0);if(!v.thumb)return '';if(n===0)return 'vide';if(v.wet!=null&&v.wet<0.18)return '⚠ sol sec';if(v.wet!=null&&v.wet>0.85)return '⚠ trop humide';if(!c.plante)return '⚠ plus de plantes';return ''}
 function popTxt(v){return Object.entries(v.counts||{}).filter(([k,n])=>n>0&&FICHES[k]).map(([k,n])=>`${FICHES[k].ic} ${n}`).join(' · ')||'—'}
 function drawRoom(){const max=vivMax();
@@ -3206,7 +3303,7 @@ function drawRoom(){const max=vivMax();
   const ra=R.querySelector('.raddr');if(ra)ra.onclick=()=>{ROOM.racks=G.racks.length+1;saveRoom();fixSlots();drawRoom();const sc=$('rscroll');sc.scrollTo({left:Math.max(0,G.racks[G.racks.length-1].x+150-sc.clientWidth/2),behavior:'smooth'})};
   const rd=R.querySelector('.rdel');if(rd)rd.onclick=()=>{ROOM.racks=G.racks.length-1;saveRoom();fixSlots();drawRoom()}}
 function drawList(){const max=vivMax();let h='<div class="lgrid">';
-  for(const v of ROOM.list){const al=alertOf(v);h+=`<div class="lcard" data-id="${v.id}">${vivTile(v)}<div class="nm">${v.name}</div><div class="st ${al?'warn':''}">${al||popTxt(v)}</div></div>`}
+  for(const v of ROOM.list){const al=alertOf(v);h+=`<div class="lcard" data-id="${v.id}">${vivTile(v)}<div class="nm">${htmlText(v.name)}</div><div class="st ${al?'warn':''}">${al||popTxt(v)}</div></div>`}
   if(ROOM.list.length<max)h+=`<div class="lcard add" id="ladd"><div class="addb">＋ Nouveau</div></div>`;
   $('rlist').innerHTML=h+'</div>';
   $('rlist').querySelectorAll('.lcard[data-id]').forEach(c=>c.onclick=()=>enterViv(ROOM.list.find(v=>v.id===c.dataset.id)));
@@ -3246,7 +3343,7 @@ function fillSheet(){const L=ROOM.list,v=L[sheetIdx];if(!v){closeSheet();return}
   const prev=L[sheetIdx-1],next=L[sheetIdx+1];
   $('rsheet').innerHTML=`<div class="grab"></div><button class="sclose">✕</button><div class="car">${prev?`<div class="cgh l">${vivTile(prev)}</div>`:''}${next?`<div class="cgh r">${vivTile(next)}</div>`:''}<div class="cbig">${vivTile(v)}</div></div>
    <div class="cdots">${L.map((o,i)=>`<i class="${i===sheetIdx?'on':''}"></i>`).join('')}</div>
-   <div class="cinfo"><div class="cname"><input id="sname" value="${v.name.replace(/"/g,'&quot;')}" maxlength="24"><span class="tag">${s?s.lab:''}</span></div>
+   <div class="cinfo"><div class="cname"><input id="sname" value="${htmlText(v.name)}" maxlength="24"><span class="tag">${s?s.lab:''}</span></div>
    <div class="tag">Diversité · ${nsp} espèce${nsp>1?'s':''}</div><div class="bar2"><i style="width:${Math.min(100,nsp*14)}%;background:#8bff6a"></i></div>
    <div class="tag">Humidité du sol · ${v.wet!=null?Math.round(v.wet*100)+' %':'—'}${v.temp!=null?` · 🌡 ${v.temp.toFixed(1)} °C`:''}</div><div class="bar2"><i style="width:${v.wet!=null?v.wet*100:0}%;background:#4ab0ff"></i></div>
    <div class="tag">${popTxt(v)}${alertOf(v)?` · <span class="warnt">${alertOf(v)}</span>`:''}</div>
@@ -3348,7 +3445,7 @@ const startLevel0=startLevel;startLevel=function(i){startLevel0(i);showVnav(fals
 const enterViv0=enterViv;enterViv=function(v){enterViv0(v);showVnav(true);arriveTransit(v)};
 // ---------- journal ----------
 $('vnjournal').onclick=()=>{const J=$('journal');if(J.style.display==='flex'){J.style.display='none';return}
-  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${fmtT(e.t)}</span><span class="ji">${e.ic}</span><span>${e.txt}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
+  const rows=JOURNAL.slice().reverse().map(e=>`<div class="jrow"><span class="jt">${fmtT(e.t)}</span><span class="ji">${htmlText(e.ic)}</span><span>${htmlText(e.txt)}${e.n>1?` <b>×${e.n}</b>`:''}</span></div>`).join('')||'<p class="dim">Rien à signaler pour l\'instant.</p>';
   J.innerHTML=`<div class="box"><div class="mhead"><h1>📓 Journal de bord</h1><button class="back" id="jclose">Fermer</button></div><div class="jlist">${rows}</div></div>`;J.style.display='flex';
   $('jclose').onclick=()=>{J.style.display='none'}};
 // ---------- succès ----------
@@ -3621,36 +3718,53 @@ window.__amb=()=>({ac:AC?AC.state:null,bus:!!AMB.bus,step:AMB.step,day:AMB.day,c
 // ---------- sauvegarde : exporter / importer toute la progression (clés biome_*) ----------
 // Format du code : « VIVA1: » + base64 du JSON compressé en gzip (ou « VIVA0: » + base64 du JSON brut
 // si le navigateur ne sait pas compresser). Le fichier .vivariom contient le même code.
-const SAVE_PREFIX='biome_';
-function saveCollect(){const data={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_PREFIX))data[k]=localStorage.getItem(k)}}catch(e){}
-  return {app:'vivariom',v:1,date:new Date().toISOString(),data}}
+function saveCollect(){return {app:'vivariom',v:1,date:new Date().toISOString(),data:saveSnapshot(localStorage)}}
 const b64enc=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
 const b64dec=s=>{const b=atob(s);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
-async function saveEncode(obj){const raw=new TextEncoder().encode(JSON.stringify(obj));
+async function saveEncode(obj){const raw=new TextEncoder().encode(JSON.stringify(saveValidate(obj)));
   if(typeof CompressionStream==='function'){const buf=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();return 'VIVA1:'+b64enc(new Uint8Array(buf))}
   return 'VIVA0:'+b64enc(raw)}
-async function saveDecode(code){code=String(code||'').replace(/\s+/g,'');const m=code.match(/^VIVA([01]):([A-Za-z0-9+/=]+)$/);
+async function saveReadBounded(stream){
+  const reader=stream.getReader(),chunks=[];let total=0;
+  try{
+    for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;
+      if(total>SAVE_MAX_BYTES){await reader.cancel();throw new Error('Sauvegarde décompressée trop volumineuse.')}
+      chunks.push(value)}
+  }finally{reader.releaseLock()}
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+  return bytes
+}
+async function saveDecode(code){
+  code=String(code||'');
+  if(code.length>SAVE_MAX_TEXT)throw new Error('Code de sauvegarde trop volumineux.');
+  code=code.replace(/\s+/g,'');const m=code.match(/^VIVA([01]):([A-Za-z0-9+/=]+)$/);
   if(!m)throw new Error("Ce n'est pas un code de sauvegarde Vivariom (il doit commencer par VIVA).");
   let bytes;try{bytes=b64dec(m[2])}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}
-  if(m[1]==='1'){if(typeof DecompressionStream!=='function')throw new Error("Ce navigateur ne sait pas lire ce code : mets-le à jour.");
-    try{bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
-  let obj;try{obj=JSON.parse(new TextDecoder().decode(bytes))}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}
-  if(!obj||obj.app!=='vivariom'||!obj.data||typeof obj.data!=='object')throw new Error("Ce n'est pas une sauvegarde Vivariom.");
-  return obj}
+  if(bytes.byteLength>SAVE_MAX_BYTES)throw new Error('Sauvegarde trop volumineuse.');
+  if(m[1]==='1'){
+    if(typeof DecompressionStream!=='function')throw new Error("Ce navigateur ne sait pas lire ce code : mets-le à jour.");
+    try{bytes=await saveReadBounded(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))}
+    catch(e){if(e.message==='Sauvegarde décompressée trop volumineuse.')throw e;throw new Error('Le code est abîmé : il manque peut-être un morceau.')}}
+  let obj;try{obj=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch(e){throw new Error('Le code est abîmé : il manque peut-être un morceau.')}
+  saveValidate(obj);saveValidateProgress(obj.data);return obj
+}
 function saveSummary(obj){const d=obj.data,g=k=>{try{return JSON.parse(d[k])}catch(e){return null}};
   const done=g('biome_done'),stars=g('biome_stars'),room=g('biome_room');
-  const nDone=Array.isArray(done)?done.length:0,nStars=stars?Object.values(stars).reduce((a,b)=>a+(+b||0),0):0,nViv=Array.isArray(room)?room.length:Object.keys(d).filter(k=>k.startsWith('biome_viv_')).length;
+  const nDone=Array.isArray(done)?done.length:0,nStars=stars&&typeof stars==='object'?Object.values(stars).reduce((a,b)=>a+(typeof b==='number'&&Number.isFinite(b)?b:0),0):0,nViv=Array.isArray(room)?room.length:Object.keys(d).filter(k=>k.startsWith('biome_viv_')).length;
   const dt=obj.date?new Date(obj.date):null;
   return `${nDone} niveau${nDone>1?'x':''} réussi${nDone>1?'s':''} · ${nStars} ★ · ${nViv} vivarium${nViv>1?'s':''} en bac à sable${dt&&!isNaN(dt)?' · enregistrée le '+dt.toLocaleDateString('fr-FR')+' à '+dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}`}
-function saveApply(obj){
-  // bloque les enregistrements automatiques (partie en cours, bac à sable) déclenchés par le rechargement
+function saveBlockAutosave(){
+  // Empêche l'ancien état en mémoire de réécrire la progression durant le rechargement.
   const set0=Storage.prototype.setItem,rm0=Storage.prototype.removeItem;
-  try{const old=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_PREFIX))old.push(k)}
-    for(const k of old)localStorage.removeItem(k);for(const k in obj.data)if(k.startsWith(SAVE_PREFIX))localStorage.setItem(k,obj.data[k])}
-  catch(e){throw new Error("Pas assez de place sur cet appareil pour cette sauvegarde.")}
   Storage.prototype.setItem=function(k,v){if(this===localStorage&&String(k).startsWith(SAVE_PREFIX))return;return set0.call(this,k,v)};
   Storage.prototype.removeItem=function(k){if(this===localStorage&&String(k).startsWith(SAVE_PREFIX))return;return rm0.call(this,k)};
-  location.reload()}
+}
+function saveApply(obj){
+  try{saveTransaction(localStorage,obj)}
+  catch(e){if(localStorage.getItem(SAVE_JOURNAL)!==null)saveBlockAutosave();throw e}
+  saveBlockAutosave();location.reload()
+}
 async function saveDownload(code){const d=new Date(),p=n=>String(n).padStart(2,'0'),file=`vivariom-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.vivariom`;
   const blob=new Blob([code+'\n'],{type:'text/plain'});
   const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
@@ -3658,7 +3772,7 @@ async function saveDownload(code){const d=new Date(),p=n=>String(n).padStart(2,'
   const url=URL.createObjectURL(blob),A=document.createElement('a');A.href=url;A.download=file;document.body.appendChild(A);A.click();A.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
   return '✔ Fichier téléchargé : '+file}
 
-function openSave(){const O=$('opts');let pending=null;
+function openSave(){const O=$('opts');let pending=null,revision=0;
   O.innerHTML=`<div class="box"><div class="mhead"><h1>💾 Sauvegarde</h1><button class="back" id="svback">Retour</button></div>
    <p class="dim">Pour retrouver ta partie sur un autre appareil (téléphone, PC…), exporte-la ici puis importe-la là-bas. Tout est compris : campagne, étoiles, succès, vivariums du bac à sable et options.</p>
    <h3>Exporter</h3>
@@ -3668,26 +3782,38 @@ function openSave(){const O=$('opts');let pending=null;
    <textarea id="svcode" readonly rows="3" style="display:none;width:100%;box-sizing:border-box;margin-top:8px;background:#0a0a0a;color:#cfe;border:1px solid #333;border-radius:8px;font:11px ui-monospace,monospace"></textarea>
    <p class="dim" id="svmsg1"></p>
    <h3>Importer</h3>
-   <p class="dim">Choisis un fichier <b>.vivariom</b> ou colle un code. ⚠ La progression de cet appareil sera remplacée.</p>
+   <p class="dim">Choisis un fichier <b>.vivariom</b> ou colle un code. ⚠ La progression de cet appareil sera remplacée. Ferme les autres onglets Vivariom avant de continuer.</p>
    <input type="file" id="svpick" accept=".vivariom,.txt,text/plain" style="display:none">
    <button class="btn2" id="svopen">📂 Choisir un fichier</button>
    <textarea id="svin" rows="3" placeholder="…ou colle le code ici (VIVA1:…)" style="width:100%;box-sizing:border-box;margin-top:8px;background:#0a0a0a;color:#fff;border:1px solid #333;border-radius:8px;font:11px ui-monospace,monospace"></textarea>
    <p class="dim" id="svmsg2"></p>
    <button class="btn" id="svgo" style="display:none">Remplacer ma progression</button></div>`;
   O.style.display='flex';
-  const cur=saveCollect();$('svsum').textContent='Sur cet appareil : '+saveSummary(cur);
-  let codeP=null;const code=()=>codeP||(codeP=saveEncode(saveCollect()));
+  try{$('svsum').textContent='Sur cet appareil : '+saveSummary(saveCollect())}
+  catch(e){$('svsum').textContent='Progression locale inaccessible.'}
+  const code=()=>saveEncode(saveCollect());
   $('svback').onclick=()=>openOpts();
   $('svfile').onclick=async()=>{const m=$('svmsg1');try{m.textContent=await saveDownload(await code())}catch(e){m.textContent=e&&e.code==='declined'?'Enregistrement annulé.':"Le fichier n'a pas pu être enregistré : utilise « Copier le code »."}};
-  $('svcopy').onclick=async()=>{const m=$('svmsg1'),c=await code(),t=$('svcode');t.value=c;t.style.display='block';
+  $('svcopy').onclick=async()=>{const m=$('svmsg1'),t=$('svcode');let c;try{c=await code()}catch(e){m.textContent='Export impossible : '+e.message;return}t.value=c;t.style.display='block';
     try{await navigator.clipboard.writeText(c);m.textContent=`✔ Code copié (${Math.round(c.length/1024)} ko). Colle-le dans un message ou une note pour le retrouver sur l'autre appareil.`}
     catch(e){t.focus();t.select();m.textContent='Le code est sélectionné ci-dessus : copie-le à la main.'}};
-  const check=async txt=>{const m=$('svmsg2'),go=$('svgo');pending=null;go.style.display='none';if(!txt.trim()){m.textContent='';return}
-    try{pending=await saveDecode(txt);m.textContent='Sauvegarde trouvée : '+saveSummary(pending);go.style.display='block';go.textContent='Remplacer ma progression';go.dataset.arm=''}
-    catch(e){m.textContent='⚠ '+e.message}};
+  const current=my=>revision===my&&$('svin')===input;
+  const input=$('svin');
+  const begin=()=>{const my=++revision;pending=null;$('svgo').style.display='none';$('svmsg2').textContent='';return my};
+  const check=async(txt,my)=>{
+    if(!txt.trim()||!current(my))return;
+    try{const obj=await saveDecode(txt);if(!current(my))return;
+      pending=obj;$('svmsg2').textContent='Sauvegarde trouvée : '+saveSummary(obj);
+      const go=$('svgo');go.style.display='block';go.textContent='Remplacer ma progression';go.dataset.arm=''}
+    catch(e){if(current(my))$('svmsg2').textContent='⚠ '+e.message}};
   $('svopen').onclick=()=>$('svpick').click();
-  $('svpick').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const txt=await f.text();$('svin').value=txt.trim().slice(0,60)+(txt.length>60?'…':'');check(txt)};
-  $('svin').oninput=e=>check(e.target.value);
+  $('svpick').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const my=begin();
+    try{if(f.size>SAVE_MAX_TEXT)throw new Error('Fichier de sauvegarde trop volumineux.');
+      const txt=await f.text();if(!current(my))return;input.value=txt.trim().slice(0,60)+(txt.length>60?'…':'');await check(txt,my)}
+    catch(err){if(current(my))$('svmsg2').textContent='⚠ '+err.message}
+    // Permet de sélectionner à nouveau le même fichier.
+    finally{e.target.value=''}};
+  input.oninput=e=>check(e.target.value,begin());
   $('svgo').onclick=e=>{if(!pending)return;const b=e.currentTarget;if(!b.dataset.arm){b.dataset.arm='1';b.textContent='⚠ Toucher encore pour confirmer';return}
     try{saveApply(pending)}catch(err){$('svmsg2').textContent='⚠ '+err.message}}}
 

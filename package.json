@@ -1,0 +1,12 @@
+{
+  "name": "vivariom",
+  "private": true,
+  "scripts": {
+    "build": "python3 assemble.py",
+    "test": "node --test tests/save_atomic.test.js tests/sw_cache.test.js",
+    "test:browser": "node tests/sauvegarde.js && node tests/save_recovery_browser.js && node tests/appli_web.js"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
