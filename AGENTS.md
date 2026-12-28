@@ -1,0 +1,71 @@
+# AGENTS.md — Vivariom
+
+La référence de conception est le jeu complet de simulation d'écosystème, en JavaScript/canvas, jouable hors ligne. Le jeu reste en français et anglais selon la stabilité des textes, et la DA ne doit pas être modifiée sans essai comparatif. Le guide existant `CLAUDE.md` contient les points d'entrée et les anciens choix ; lire seulement les sections utiles. Les anciennes mentions de Bestioles et la publication automatique ne constituent plus une consigne de développement : ne pas réintroduire ce module dans le nouveau vivarium ; ne pas publier.
+
+## Reprise au 28 décembre 2026 — état vérifiable dans Git
+- Base publique `main` : `0fdbc46d02b977317cb7d16c2b329da64b12cde3`. PR brouillon [#1 fiabilité](https://github.com/grecdel/vivariom/pull/1) et [#2 phase 2](https://github.com/grecdel/vivariom/pull/2) encore ouvertes, non fusionnées. Elles ne sont pas la preuve d'une version installée.
+- Des révisions graphiques et validations de candidats sont réalisées séparément ; récupérer avec l'intégrateur la référence de test la plus récente, son SHA, ses preuves et les éléments source nécessaires avant toute reprise. Ne pas repartir du vieux README en supposant qu'il reflète le candidat. Les éléments privés ne sont pas inscrits dans ce dépôt public.
+- Priorités : P0 intégrité de sauvegarde/import, albums et migration, reproductibilité du candidat ; P1 cohérence des trois vues, zoom et gestes, lecture de l'échelle et animation ; P2 campagne et atelier, widget Android à évaluer, ergonomie et traduction après validation. Aucun test physique Android affirmé ici. Ne pas ouvrir les travaux de gameplay avant validation graphique.
+
+## Contrats de conception
+- Abeille et phasme : références du pixel art plat 2,5D, détails propres à chaque espèce, sans uniformiser les silhouettes. Échelles crédibles à zoom égal, mêmes bacs en coupe/3-quarts/dessus avec transitions cohérentes. Tester la reconnaissance sans étiquette, poses comparables, silhouettes et appendices lisibles.
+- Vie indépendante : déplacement, prédation, transport du couvain, parades et stades biologiques propres à l'espèce ; ne pas inventer de chasse pour un détritivore ou d'actions pour un stade immobile. Les animaux agissent d'eux-mêmes ; l'observation et le zoom ne déplacent pas l'animal. Carnet pour les phénomènes invisibles.
+- Conserver sauvegardes, états des bacs, variantes, galerie, progression, contacts et clés publiques des données ; tester hors ligne. Widget éventuel spécifique à Vivariom, coupe, animation des insectes, sans dépendance de Bestioles.
+- Priorité : `audit-interface`, `gameplay-qa`, `optimisation-moteur` pour Canvas/PWA. Pas de nouvelle bibliothèque 3D sans justification.
+
+## Repères et tests présents sur la base
+`assemble.py` assemble `biome.html` et `web/`, ne pas éditer les sorties seules. `biome_core.js`/ `biome_main.js` simulation ; `profile.js`, `topview.js`, `bascule.js` vues ; `devices.js` gestes/appareils ; `save.js` sauvegardes ; `variants.js` variantes ; suivre les détails de `CLAUDE.md`.
+Tests documentés sur cette base (local, Node/Playwright avec navigateur installé) :
+```sh
+python3 assemble.py
+node tests/fixcheck.js
+node tests/all_lv.js
+node tests/sauvegarde.js
+node tests/appli_web.js
+node tests/salle.js
+node tests/bascule.js
+node tests/tiroir.js
+DIFF=normal node tests/duree.js
+```
+Ces commandes sont des repères, pas des exécutions nouvelles. Choisir la suite adaptée et consigner les résultats. Les workflows Pages et Bestioles peuvent publier sur main ; n'exécuter aucun `workflow_dispatch` de publication.
+
+## Méthode de travail (pour tout agent)
+1. Lire ce fichier avant toute modification, puis `README.md`, `CLAUDE.md` et les notes ciblées. Les décisions ultérieures validées et consignées ici priment sur les anciennes notes contradictoires. Vérifier `git status --short`, la branche, le SHA (`git rev-parse HEAD`), la cible et les changements en cours ; ne pas effacer le travail d'autrui. Comparer avec le dernier candidat testable, pas seulement avec main. Utiliser une branche/copie de travail dédiée, sans fusion ou publication automatique.
+2. Cadrer en quelques lignes : problème observable, résultat attendu, contraintes, hypothèses et critères vérifiables. Classer P0 (bloquant, sécurité/données), P1 (qualité/usage), P2 (extension). Étudier les options avant une refonte et demander la validation humaine pour changements de règle, DA ou décisions produit importantes.
+3. Équipe selon la taille du chantier : pilote/intégrateur unique ; spécialistes logique/données, interface/DA, performance et QA ; relecture indépendante, tests sur des copies ou périmètres non concurrents. Un seul intégrateur assemble les changements et tient ce fichier à jour. Pas de doublons ni de tâches sans résultat exploitable.
+4. Reproduire le défaut sur le candidat réel ; écrire le test de non-régression avant correction lorsque possible ; modifier au minimum, mesurer avant/après, tester et vérifier l'entrée utilisateur réelle. Ne pas masquer les problèmes, supprimer arbitrairement un test, ou confondre résultat simulé, émulateur, navigateur et appareil physique.
+5. Contexte compact : lire d'abord l'index, les décisions et les fichiers utiles ; `git diff`, `rg`/ripgrep, ast-grep ou carte de symboles Aider si disponibles et utiles. Vérifier le code réel et les symboles avant modification. Ne pas charger systématiquement tout l'historique, les binaires ou tous les journaux.
+6. Livraison : un seul candidat de validation à jour (même entrée privée ou même canal d'essai), référencé par SHA, version interne et empreinte de l'artefact. Après intégration, vérifier sur le candidat assemblé : démarrage, parcours critique, nouveaux comportements/rendus, sauvegarde, redémarrage, retour arrière. Fournir captures comparables (même cadrage, échelle, appareil) ou preuve de test. L'artefact ne vaut pas déploiement ; ne jamais annoncer un ancien candidat comme nouveau. Aucun changement de main, lancement de CI de publication, mise en production, achat, compte, ni publication Play Store sans accord spécifique.
+7. À chaque fin de lot : compléter la section « Passation » avec date UTC, SHA de base et SHA source testé, branche, fichiers modifiés, commandes exactes et résultats, candidat effectivement accessible et empreinte (si pertinent), limites/échec, prochain P0/P1/P2 et décision attendue. Si aucun changement, conserver l'état précédent et dater la vérification. Maintenir les preuves et les états séparément des promesses. Ne pas créer un nouveau checkpoint pour cacher une intégration manquante. Les journaux détaillés restent dans les notes existantes ou le dossier de contrôle. Ne publier ni secrets, données personnelles, accès privés ni preuves confidentielles dans le dépôt.
+
+## Outils et skills : sélectionner, pas empiler
+- `gstack-workflows` : cadrage, revue de plan, design, revue de code, build-check, QA, sécurité, CI, préparation de livraison et passation.
+- `matt-pocock-skills` : diagnostic, TDD, architecture/domaine, refactorisation, prototype, specs/tickets et handoff.
+- `karpathy-guidelines` : hypothèses explicites, solution simple, changements chirurgicaux, critères de réussite.
+- `conception-jeux-protegee`, `audit-projets`, `audit-interface`, `gameplay-qa`, `optimisation-moteur` : choisir selon la tâche et le moteur. `audit-3d` et `animation-3d` uniquement lorsqu'une véritable scène/animation 3D le justifie.
+- `sound-design-toolkit` si besoin : Openverse (sons non musicaux, licence vérifiée), Clipwing Real SFX pour placement temporel (vérifier licence et accès), Earshot pour bruitage original. Musique originale/licenciée uniquement, pas de recréation de musique protégée. Ne jamais présenter ces outils comme des dépendances installées du logiciel : ces noms sont des méthodes/skills d'agents, disponibles selon l'environnement. Aucun téléchargement, permission ou installation systématique ; vérifier version, provenance, coût et gain mesurable, et préférer les outils natifs.
+
+## 12 critères de contrôle (adapter à la tranche)
+1. Vision, périmètre, DA et décisions validées.
+2. Architecture, modularité, contrats et dette technique.
+3. Build reproductible, versions, dépendances et licences.
+4. Gameplay/pédagogie, règles, progression et cohérence.
+5. UI/UX, lisibilité, parcours, gestes et rotation.
+6. Rendu, animation, échelle et style.
+7. Audio, accessibilité et localisation.
+8. Fiabilité des données, sauvegarde/reprise, migrations, export et retour arrière.
+9. Sécurité, permissions, vie privée, hors ligne et absence d'effets externes inattendus.
+10. Performance, ressources, démarrage et fluidité sur cibles réelles.
+11. QA : cas limites, non-régression, tests déterministes et validation humaine.
+12. Livrable, preuve, distribution autorisée et passation. Pour chaque critère : état vérifié / reste à vérifier / non applicable justifié ; ne pas inventer de résultats.
+
+## Format de passation à maintenir
+```text
+Date UTC :
+Branche / base SHA / source SHA :
+Candidat réellement testé (version / hash) :
+Changements :
+Tests (commandes + résultats + environnement) :
+Limites / décisions attendues :
+Prochaine étape (P0 / P1 / P2) :
+```
