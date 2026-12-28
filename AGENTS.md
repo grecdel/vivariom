@@ -69,3 +69,14 @@ Tests (commandes + résultats + environnement) :
 Limites / décisions attendues :
 Prochaine étape (P0 / P1 / P2) :
 ```
+
+## Direction d'animation — prévisualisation à quatre pistes (à appliquer, pas encore validée)
+
+Inspiration méthodologique : [reel dryxio.us](https://www.instagram.com/reel/DhNtgN-vbmn/). Il s'agit d'une adaptation propre à Vivariom, ni d'une installation du skill du créateur, ni d'une affirmation de reproduire son procédé exact.
+
+- **Mouvement** : documenter le geste naturel et le rôle de l'espèce (anticipation, accélération/freinage progressifs, inertie, prolongement et chevauchement des mouvements, contacts et attaches). Aucun mouvement décoratif ne doit remplacer un comportement biologique : l'œuf suit les mandibules en virage, l'objet transporté se détache réellement, les pattes restent au sol quand elles prennent appui. Pas d'exagération arbitraire.
+- **Lumière** : intention, contraste et hiérarchie du point d'intérêt dans les trois vues, en respectant le cycle lumineux du bac, les ombres et le pixel art. Pas d'effet qui brouille les silhouettes ou change l'échelle apparente.
+- **Caméra** : intention de cadrage, continuité et occultation cohérente en coupe, trois-quarts et dessus, sprites plats 2,5D. Caméra d'observation contrôlée par le joueur (zoom sans déplacement des animaux), pas de caméra cinématique ou de secousse imposée au gameplay ; respecter les options de mouvement réduit.
+- **Son** : bruitage original ou sous licence vérifiée, rare et synchronisé à un geste/contact réel, silence intentionnel lorsqu'aucun bruit utile n'est perceptible. Pas de musique protégée reconstruite ou de son présenté comme entendu si seule l'onde a été inspectée.
+
+Prévisualiser dans le moteur Canvas existant : quatre pistes alignées sur une ligne commune (événements/états et temps/image pour la capture), avec déclencheur, pose initiale, contacts, interruption possible, retour au repos, repères lumière/cadrage/son et contraintes de coût. En simulation, piloter les pistes par les états et événements réels plutôt que par une séquence filmée à durée arbitraire. Livrer un avant/après au même cadrage, éclairage, échelle, cadence et graine ; contrôle visuel distinct des tests de logique/contacts, des mesures de performance, du test d'accessibilité et de la vérification d'écoute réelle. Aucun résultat visuel, auditif ou sur appareil physique n'est déclaré acquis à ce stade. Ne pas ajouter de dépendance ni changer la DA.
