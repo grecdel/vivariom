@@ -121,7 +121,7 @@ function drawDeco(d,back,bf){DECO_BACK=back;const mq=Math.round((d.moss||0)*8)/8
     if(d.type==='mousse'){contactShadow(x,sy,W2,0.3);const rr=rough(9,d.seed,0.35);
       for(let q=0;q<9;q++){const bx=x-W2+w*(q+0.5)/9,r=2.2*rr[q]+1;const g=ctx.createRadialGradient(bx-r*0.4,sy-r*0.9,0.2,bx,sy-r*0.3,r*1.2);g.addColorStop(0,hsl(95,60,48));g.addColorStop(0.6,hsl(108,55,26));g.addColorStop(1,hsl(120,50,12));ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(bx,sy+0.5,r*1.1,r,0,Math.PI,TAU);ctx.fill()}
       ctx.strokeStyle=hsl(60,55,45);ctx.lineWidth=0.25;for(let q=0;q<10;q++){const bx=x-W2+((q*7.3+d.seed*13)%w),hh=3+(q%3);ctx.beginPath();ctx.moveTo(bx,sy-2);ctx.lineTo(bx+0.4,sy-2-hh);ctx.stroke();ctx.fillStyle='#8a5a2a';ctx.fillRect(bx,sy-2.6-hh,0.9,1.2)}}
-    if(d.type==='mare'&&OXY[0]){const f=W2*0.9/DEPTH_MM,cx=x+OXY[0]*f,cy=sy+OXY[1]*f,ry=Math.abs(OXY[1])*W2*0.85/DEPTH_MM;
+    if(d.type==='mare'&&OXY[0]){const f=W2*0.5/DEPTH_MM,cx=x+OXY[0]*f,cy=sy+OXY[1]*f,ry=Math.abs(OXY[1])*W2*0.85/DEPTH_MM;
       const g=ctx.createRadialGradient(cx-W2*0.3,cy-ry*0.3,1,cx,cy,W2);g.addColorStop(0,'rgba(120,190,245,0.9)');g.addColorStop(1,'rgba(20,60,120,0.95)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(cx,cy,W2,ry,0,0,TAU);ctx.fill();
       ctx.strokeStyle='rgba(220,240,255,0.7)';ctx.lineWidth=0.5;const r=(simT*6+d.seed*20)%10;ctx.globalAlpha=1-r/10;ctx.beginPath();ctx.ellipse(cx+W2*0.2,cy,r*1.2,r*1.2*ry/W2,0,0,TAU);ctx.stroke();ctx.globalAlpha=1;
       for(let q=0;q<14;q++){const a=q/14*TAU,px=cx+Math.cos(a)*(W2+1.8),py=cy+Math.sin(a)*(ry+1.2),g2=ctx.createRadialGradient(px-0.8,py-1.5,0.2,px,py-0.5,2.4);g2.addColorStop(0,'#c0c4c8');g2.addColorStop(1,'#3a3e42');ctx.fillStyle=g2;ctx.beginPath();ctx.ellipse(px,py,2.2+(q%3)*0.4,1.6,0,0,TAU);ctx.fill()}}

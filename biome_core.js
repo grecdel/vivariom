@@ -544,7 +544,7 @@ function uMouche(c,dt){
 // ----- profondeur : chaque bête glisse vers la profondeur de ce qu'elle vise -----
 function goalOf(c){const g=(c.prey&&!c.prey.dead&&c.prey)||(c.goal&&!c.goal.dead&&c.goal)||(c.fl&&c.fl.alive&&c.fl)||(c.tg&&(c.tg.p||c.tg.it))||null;return g&&g.z!=null?g:null}
 function decoCover(x,z){let b=null,bd=1e9;for(const d of decos){if(Math.abs(x-(d.cx??d.i*CS))>d.w*CS/2+2)continue;const dz=Math.abs(z-(d.dz||0)-d.w*CS*0.3);if(dz<bd){bd=dz;b=d}}return b}
-function postZ(c,dt){if(c.dead)return;const i=clamp(Math.floor(c.x/CS),0,COLS-1),sy=surfY(i);let tz;
+function postZ(c,dt){if(c.dead||fixedStage(c))return;const i=clamp(Math.floor(c.x/CS),0,COLS-1),sy=surfY(i);let tz;
   if(c.y>sy+1.5&&!c.fly)tz=0;
   else if(c.lure)tz=c.lure.z;                                   // dans le sol : galeries contre la vitre
   else if(c.sp.id==='reine'||c.sp.id==='fourmi'&&(c.state==='return'||c.state==='haul'||c.state==='eat'||c.state==='dig2'))tz=0; // l'entrée du nid est contre la vitre

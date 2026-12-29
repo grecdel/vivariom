@@ -11,7 +11,7 @@ const PLUS={
  cloporte:{ou:"Sous les pierres, les écorces et les feuilles mortes humides.",anec:"Ce n'est pas un insecte mais un crustacé, cousin des crabes : il respire avec des sortes de branchies et doit rester au frais."},
  lombric:{ou:"Dans la terre des prairies et des jardins, jusqu'à 2 m de profondeur.",anec:"Charles Darwin a passé 40 ans à les étudier : selon lui, toute la terre arable est passée plusieurs fois dans leur intestin."},
  scolopendre:{ou:"Sous les pierres et dans le sol, surtout dans le Sud.",anec:"Ses premières « pattes » sont des crochets à venin. Malgré son nom de mille-pattes, elle n'en a que 21 à 23 paires."},
- araignee:{ou:"Haies, jardins et hautes herbes, de l'été à l'automne.",anec:"L'épeire mange souvent sa toile le soir pour en recycler la soie, et la retisse en moins d'une heure."},
+ araignee:{ou:"Haies, jardins et hautes herbes, de l'été à l'automne.",anec:"L’épeire repère les vibrations de sa toile. La sauteuse chasse à vue. Chez l’araignée-loup, la mère porte son cocon aux filières, puis ses petits sur le dos. Ici, observe le dos de la mère avant la dispersion des petits."},
  abeille:{ou:"Prairies fleuries ; certaines vivent en ruche, beaucoup seules dans un trou du sol.",anec:"Pour faire 1 kg de miel, les abeilles butinent l'équivalent de plusieurs millions de fleurs."},
  mouche:{ou:"Partout, surtout près de ce qui se décompose.",anec:"Ses yeux voient environ 250 images par seconde : pour elle, notre main qui approche semble aller au ralenti."},
  phasme:{ou:"Haies de ronces et buissons des régions chaudes.",anec:"Beaucoup de phasmes n'ont pas besoin de mâle : les femelles pondent des œufs qui donnent d'autres femelles."},
@@ -59,7 +59,7 @@ const DECOUV=[
  {k:'ponte',ic:'🥚',nom:'Une ponte',txt:"Voir une bête pondre ses œufs.",re:/pond/}];
 let DEC=LS.get('biome_decouv',{});
 ACH_LIST.push({k:'decouv',ic:'🔎',nom:'Naturaliste',txt:"Toutes les découvertes observées."},{k:'quiz',ic:'🧠',nom:'Savant',txt:"Un quiz sans faute."});
-function decouvre(k){if(DEC[k])return;const D=DECOUV.find(d=>d.k===k);if(!D)return;DEC[k]=Date.now();LS.set('biome_decouv',DEC);
+function decouvre(k){if(TUTO_NOSAVE||DEC[k])return;const D=DECOUV.find(d=>d.k===k);if(!D)return;DEC[k]=Date.now();LS.set('biome_decouv',DEC);
   toast(`🔎 Découverte : ${D.ic} <b>${D.nom}</b><br><small>${Object.keys(DEC).length}/${DECOUV.length} dans l'encyclopédie</small>`);if(DECOUV.every(d=>DEC[d.k]))ach('decouv')}
 {const jl=jlog;jlog=function(ic,txt){jl(ic,txt);if(state!=='play')return;for(const D of DECOUV)if(D.re&&!DEC[D.k]&&D.re.test(txt))decouvre(D.k)}}
 let decT=0;

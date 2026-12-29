@@ -1,6 +1,6 @@
 // ================= CORRECTIFS DE RECETTE =================
 // HUD : le sélecteur de vues et la barre de gauche se placent sous le HUD, quelle que soit sa hauteur
-{const hud2=hud;hud=function(){hud2();try{const hb=Math.max(66,hudEl.getBoundingClientRect().bottom+4);$('viewsw').style.top=hb+'px';$('vnav').style.top=(hb+38)+'px';$('vstrip').style.top=(hb+76)+'px'}catch(e){}}}
+{const hud2=hud;hud=function(){hud2();try{const hb=Math.max(66,hudEl.getBoundingClientRect().bottom+4);$('viewsw').style.top=hb+'px';$('vnav').style.top=(hb+Math.max(38,$('viewsw').offsetHeight+5))+'px';$('vstrip').style.top=(hb+Math.max(76,$('viewsw').offsetHeight+43))+'px'}catch(e){}}}
 // bête minuscule à l'écran : dessin simplifié (rapide), avec sa couleur et son orientation
 function drawTiny(c){const L=realLen(c),a=Math.cos(c.ang)>=0?0:Math.PI,rot=c.fly?0:(c.sp.chain?Math.atan2(Math.sin(c.ang),Math.cos(c.ang)):a);
   if(!FIN()){ctx.fillStyle=c.cLine||'#cfc';ctx.beginPath();ctx.ellipse(c.x,c.y-L*0.25,L*0.5,Math.max(0.6,L*0.2),rot,0,TAU);ctx.fill();return}

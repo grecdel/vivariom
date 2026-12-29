@@ -24,6 +24,7 @@ function saveValidateProgress(data){
     if(!valid(v))throw new Error('Donnée invalide : '+k)};
   const int=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
   read('biome_unlocked',v=>int(v,1,10000));
+  read('biome_resume',v=>validateResume(v));
   read('biome_done',v=>Array.isArray(v)&&v.every(i=>int(i,0,10000)));
   for(const key of ['biome_stars','biome_stars_x'])read(key,v=>object(v)&&Object.values(v).every(n=>int(n,0,3)));
   for(const key of ['biome_opts','biome_style','biome_ach','biome_defis','biome_jours','biome_vsel','biome_decouv','biome_camille'])
@@ -33,6 +34,16 @@ function saveValidateProgress(data){
   read('biome_room',v=>Array.isArray(v)&&v.every(r=>object(r)&&typeof r.name==='string'&&typeof r.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(r.id)&&
     (r.thumb==null||r.thumb===''||typeof r.thumb==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(r.thumb))&&
     (r.etiq==null||r.etiq===''||typeof r.etiq==='string'&&/^#[a-fA-F0-9]{6}$/.test(r.etiq))));
+  // Une fiche neuve peut ne pas encore avoir de contenu. Conserver les clés
+  // orphelines telles quelles, sans les interpréter comme des bacs actifs.
+  if(has('biome_room')){
+    const ids=new Set();
+    for(const row of JSON.parse(data.biome_room)){
+      if(ids.has(row.id))throw new Error('Identifiant de vivarium en double.');
+      ids.add(row.id);
+      read('biome_viv_'+row.id,v=>validateSavedTank(v))
+    }
+  }
   read('biome_couve',v=>object(v)&&Array.isArray(v.eggs)&&Array.isArray(v.born));
   read('biome_carnet',Array.isArray);
 }

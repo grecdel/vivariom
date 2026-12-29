@@ -60,6 +60,27 @@ function bacValidateState(S,F){
   }
   return S
 }
+// Même contrat pour VIVB, VIVA et le bouton Reprendre. Un identifiant de
+// variante inconnu ne doit jamais être rabattu sur l'espèce de base.
+function validateResidents(S){
+  const known=id=>typeof id==='string'&&(hasOwn(SPI,id)||hasOwn(VSP,id));
+  const invalid=!familleValide(S)||S.creatures.some(c=>!known(c.id)||
+    (hasOwn(c,'envol')&&(!['moustique','libellule'].includes(c.id)||!c.envol||
+      !Number.isFinite(c.age)||c.age<0||c.age>=2.46||!['x','y','z'].every(k=>Number.isFinite(c.envol[k])&&Math.abs(c.envol[k])<10000)))||
+    (hasOwn(c,'pond')&&(!AQUA.includes(c.id)||!Number.isInteger(c.pond)||S.decos[c.pond]?.type!=='mare'))||
+    (c.state==='chrysalide'&&(c.id!=='chenille'||(hasOwn(c,'t')&&(!Number.isFinite(c.t)||c.t<0))))||
+    (c.stade!=null&&(!hasOwn(CYCLE,baseOf(c.id))||!['larve','nymphe'].includes(c.stade)||!Number.isFinite(c.stT)||c.stT<0)))||
+    S.colonies.some(c=>c.wv!=null&&(!hasOwn(VSP,c.wv)||VSP[c.wv].id!=='fourmi'))||
+    S.items.some(it=>(it.cs!=null&&!known(it.cs))||(it.sp!=null&&!known(it.sp))||
+      (it.type==='oeuf'&&it.hatch!=null&&(!known(it.sp)||!Number.isFinite(it.hatch)||it.hatch<0)));
+  if(invalid)throw new Error('Espèce, variante ou œuf incompatible dans la sauvegarde.');
+  return true
+}
+function validateSavedTank(S){
+  if(!S||typeof S!=='object'||!hasOwn(FORMATS,S.fmt??'std')||!hasOwn(SOILS,S.soil??'foret'))return false;
+  bacValidateState(S,FORMATS[S.fmt??'std']);
+  return validateResidents(S)
+}
 function ovl(id){let O=$(id);if(!O){O=document.createElement('div');O.id=id;O.className='ov';document.body.appendChild(O)}O.style.display='flex';return O}
 const esc=s=>String(s).replace(/[<>&"'`]/g,'');
 
@@ -92,12 +113,10 @@ function importerViv(){const O=ovl('partp');
         throw new Error('Format ou sol du vivarium incompatible.');
       if(!own(CLIMATS,o.climat))o.climat=undefined;if(!ETIQS.includes(o.etiq))o.etiq=undefined;
       const S=bacValidateState(o.S,FORMATS[fmt]);S.fmt=fmt;S.soil=soil;
-      const species=id=>typeof id==='string'&&(own(VSP,id)||own(SPI,id));
+      validateResidents(S);
       if(S.plants.some(p=>p.kind!=null&&!own(PLANTS,p.kind))||S.decos.some(d=>!own(DECOS,d.type))||
-         S.items.some(it=>!['litiere','graine','cadavre','miellat','oeuf','fruit'].includes(it.type)||
-            (it.cs!=null&&!species(it.cs))||(it.sp!=null&&!species(it.sp)))||
-         S.creatures.some(c=>!species(c.id))||S.colonies.some(c=>c.wv!=null&&!own(VSP,c.wv)))
-        throw new Error('Ce vivarium contient des espèces ou objets inconnus de cette version.');
+         S.items.some(it=>!['litiere','graine','cadavre','miellat','oeuf','fruit'].includes(it.type)))
+        throw new Error('Ce vivarium contient des objets inconnus de cette version.');
       // Un ancien export peut conserver une référence à une plante morte ou une case nulle.
       // Au lieu de décaler les autres entités, neutralise uniquement la référence impossible.
       for(const it of S.items)if(it.pi>=S.plants.length)it.pi=-1;

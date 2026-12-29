@@ -50,7 +50,7 @@ Object.assign(FICHES,{
   larvelib:{nom:'Larve de libellule',ic:'🦐',role:'Chasseuse aquatique',mange:"Les têtards et les larves de moustique.",par:"La grenouille.",aide:"Deviendra une libellule.",besoin:"Une mare.",comp:"Elle chasse au fond de l'eau avec un « masque », une lèvre qui se déplie d'un coup pour saisir la proie."},
   moustique:{nom:'Moustique',ic:'🦟',role:'Petit volant',mange:"Le nectar des fleurs (ici, pas de piqûre !).",par:"La libellule, la grenouille, les toiles d'araignée.",aide:"Nourrit beaucoup de chasseurs.",besoin:"De l'eau calme pour pondre.",comp:"Seule la femelle pique, dans la nature, pour nourrir ses œufs. Les larves vivent la tête en bas sous la surface et respirent par un petit tuba."},
   larvemou:{nom:'Larve de moustique',ic:'〰',role:'Larve aquatique',mange:"Les petites particules dans l'eau.",par:"La larve de libellule, le gerris.",aide:"Deviendra moustique.",besoin:"Une mare.",comp:"Elle pend sous la surface et se tortille pour descendre quand on s'approche."},
-  gerris:{nom:'Gerris',ic:'⛸',role:'Patineur de surface',mange:"Les insectes tombés à l'eau, les larves qui remontent respirer.",par:"La grenouille.",aide:"Nettoie la surface de la mare.",besoin:"Une mare.",comp:"Il marche sur l'eau ! Ses longues pattes poilues reposent sur la surface sans la percer."},
+  gerris:{nom:'Gerris',ic:'⛸',role:'Patineur de surface',mange:"Les insectes tombés à l'eau, les larves qui remontent respirer.",par:"La grenouille.",aide:"Nettoie la surface de la mare.",besoin:"Une mare.",comp:"Les pattes du milieu servent de rames. Les deux pattes avant retiennent la proie près du rostre, qui lui permet de se nourrir."},
   tetard:{nom:'Têtard',ic:'🫧',role:'Larve de grenouille',mange:"Les algues et les débris au fond de l'eau.",par:"La larve de libellule.",aide:"Deviendra grenouille.",besoin:"Une mare.",comp:"Il respire par des branchies. Ses pattes arrière poussent d'abord, puis les avant ; la queue fond, et il sort de l'eau."},
   grenouille:{nom:'Grenouille',ic:'🐸',role:'Grande chasseuse',mange:"Mouches, moustiques, grillons, perce-oreilles, libellules… d'un coup de langue.",par:"Personne ici.",aide:"Garde l'équilibre en mangeant les insectes en trop.",besoin:"Une mare pour pondre, de l'humidité. Elle vit près de l'eau.",comp:"Elle attend sans bouger, puis projette sa langue collante en un éclair. Elle pond ses œufs (le frai) dans la mare."}});
 Object.assign(PLUS,{
@@ -81,7 +81,7 @@ function nage(c,dt,vit,surface){const m=mareDe(c);if(!m){c.energy-=dt*5;return n
   c.wa=(c.wa||0)+rnd(-3,3)*dt;c.wa=clamp(c.wa*0.97,-1.4,1.4);c.ang+=c.wa*dt;const s=vit*(0.5+0.5*Math.abs(Math.sin(simT*2+c.phase*7)));
   c.x+=Math.cos(c.ang)*s*dt;c.y+=surface?0:Math.sin(c.ang)*s*dt*0.6;if(surface)c.y=m.sy+0.3;c.v=s;
   const ox=c.x;dansMare(c,m);if(c.x!==ox)c.ang=Math.PI-c.ang;return m}
-function metamorphose(c,id,m,txt){const b=bv0(id,clamp(c.x,m.x-m.W2-2,m.x+m.W2+2),m.sy-2,{energy:60,z:c.z});if(SPI[id].w){b.fly=true;b.y=m.sy-12}else{b.k=findWalk(m.x+(Math.random()<0.5?-1:1)*(m.W2+3),m.sy-2);const [x,y]=cxy(b.k);b.x=x;b.y=y}
+function metamorphose(c,id,m,txt){const b=bv0(id,clamp(c.x,m.x-m.W2-2,m.x+m.W2+2),m.sy-2,{energy:60,z:c.z});if(SPI[id].w){b.fly=true;b.y=m.sy-12;b.envol={x:b.x,y:m.sy,z:b.z}}else{b.k=findWalk(m.x+(Math.random()<0.5?-1:1)*(m.W2+3),m.sy-2);const [x,y]=cxy(b.k);b.x=x;b.y=y}
   die(c,'meta');jlog(FICHES[id].ic,txt);wave({x:c.x,y:m.sy,max:14,sp:40,col:'#bfe8ff',a:0.6});rond(m,c.x);return b}
 const bv0=(id,x,y,o)=>born(id,x,y,o);
 
@@ -102,11 +102,11 @@ function uGendarme(c,dt){if(grignote(c,dt))return;c.t-=dt;if(c.t>0)return;c.t=1.
   if(Math.random()<0.4)return;randomWalk(c,10)}
 function uLibellule(c,dt){c.fly=true;c.cd=(c.cd||0)-dt;
   const proie=c.cd<=0&&c.energy<110?nearest(c,creatures.filter(o=>!o.dead&&(o.fly||o.vol)&&['mouche','moustique','puceron','papillon'].includes(o.sp.id)&&(pop[o.sp.id]||0)>1),90):null;
-  if(proie){flyTo(c,proie.x,proie.y,dt,1.2);if(dist3(c,proie)<5){die(proie,c);c.energy+=proie.sp.id==='papillon'?30:16;c.cd=5}return}
+  if(proie){flyTo(c,proie.x,proie.y,dt,1.2);approcheVol.set(c,{age:c.age,cible:proie});if(dist3(c,proie)<5){die(proie,c);approcheVol.set(c,{age:c.age});c.energy+=proie.sp.id==='papillon'?30:16;c.cd=5}return}
   if(c.energy>95&&c.age>60&&canRepro('libellule',6)&&Math.random()<dt*0.05){const m=mareProche(c.x,c.z);if(m){flyTo(c,m.x,m.sy-4,dt);if(Math.abs(c.x-m.x)<m.W2&&Math.abs(c.y-m.sy)<8){c.energy-=45;rond(m,c.x);const b=[];for(let q=0;q<2;q++)bv0('larvelib',c.x,m.sy+3,{energy:40,z:m.z});jlog('🪽','Une libellule pond dans la mare')}return}}
   flyWander(c,dt)}
 function uLarvelib(c,dt){const m=nage(c,dt,4);if(!m)return;c.cd=(c.cd||0)-dt;
-  if(c.cd<=0&&c.energy<110){const pr=nearest(c,creatures.filter(o=>!o.dead&&o.mare===c.mare&&(o.sp.id==='tetard'||o.sp.id==='larvemou')&&(pop[o.sp.id]||0)>1),18);if(pr){c.ang=Math.atan2(pr.y-c.y,pr.x-c.x);if(dist3(c,pr)<4){die(pr,c);c.energy+=18;c.cd=8;c.frappe=0.3;c.fx=pr.x;c.fy=pr.y}}}
+  if(c.cd<=0&&c.energy<110){const pr=nearest(c,creatures.filter(o=>!o.dead&&o.mare===c.mare&&(o.sp.id==='tetard'||o.sp.id==='larvemou')&&(pop[o.sp.id]||0)>1),18);if(pr){c.ang=Math.atan2(pr.y-c.y,pr.x-c.x);if(dist3(c,pr)<4){die(pr,c);c.energy+=18;c.cd=8;c.frappe=0.3;c.fx=pr.x;c.fy=pr.y;notePriseMare(c)}}}
   if(c.age>110&&c.energy>55)metamorphose(c,'libellule',m,'🪽 Une larve de libellule sort de l\'eau et devient adulte')}
 function uMoustique(c,dt){c.fly=true;const m=c.energy>60&&c.age>30&&canRepro('moustique',14)&&Math.random()<dt*0.04?mareProche(c.x,c.z):null;
   if(m){c.energy-=25;rond(m,c.x);for(let q=0;q<3;q++)bv0('larvemou',m.x+rnd(-m.W2*0.6,m.W2*0.6),m.sy+1,{energy:25,z:m.z});return}
@@ -116,7 +116,7 @@ function uMoustique(c,dt){c.fly=true;const m=c.energy>60&&c.age>30&&canRepro('mo
 function uLarvemou(c,dt){const m=nage(c,dt,2);if(!m)return;// remonte respirer près de la surface
   if(Math.random()<dt*0.5)c.y=m.sy+rnd(1,3);c.energy+=dt*0.12;if(c.age>40)metamorphose(c,'moustique',m,'🦟 Un moustique sort de sa nymphe à la surface')}
 function uGerris(c,dt){const m=nage(c,dt,12,true);if(!m)return;c.cd=(c.cd||0)-dt;
-  if(c.cd<=0&&c.energy<100){const pr=creatures.find(o=>!o.dead&&o.mare===c.mare&&o.sp.id==='larvemou'&&Math.abs(o.y-m.sy)<3&&Math.abs(o.x-c.x)<4&&(pop.larvemou||0)>1);if(pr){die(pr,c);c.energy+=12;c.cd=6;rond(m,c.x)}}
+  if(c.cd<=0&&c.energy<100){const pr=creatures.find(o=>!o.dead&&o.mare===c.mare&&o.sp.id==='larvemou'&&Math.abs(o.y-m.sy)<3&&Math.abs(o.x-c.x)<4&&(pop.larvemou||0)>1);if(pr){die(pr,c);c.energy+=12;c.cd=6;notePriseMare(c);rond(m,c.x)}}
   for(const it of items)if(it.type==='cadavre'&&!it.dead&&Math.abs(it.x-c.x)<m.W2&&c.energy<90&&Math.abs(it.i*CS-m.x)<m.W2){c.energy+=dt*4;break}
   if(c.energy>90&&c.age>60&&canRepro('gerris',8)&&Math.random()<dt*0.03){c.energy-=35;bv0('gerris',c.x,m.sy,{energy:35,z:m.z})}
   if(Math.random()<dt*0.6)rond(m,c.x)}
@@ -167,7 +167,7 @@ function dessinTetard(g,x,y,ang,s,c){g.save();g.translate(x,y);g.rotate(ang);g.s
 {const m0=mission;mission=function(c){if(!c||c.dead)return m0(c);const id=c.sp.id;
   if(id==='grenouille')return c.langue&&c.langue.t>0?'👅 Coup de langue !':'🐸 Attend sans bouger qu\'un insecte passe à portée';
   if(id==='tetard')return c.patte>0.2?'🦵 Ses pattes poussent : bientôt grenouille':'🫧 Nage et grignote les algues';
-  if(id==='larvelib')return '🦐 Chasse au fond de la mare';if(id==='larvemou')return '〰 Pend sous la surface pour respirer';if(id==='gerris')return '⛸ Patine sur l\'eau';
+  if(id==='larvelib')return '🦐 Chasse au fond de la mare';if(nympheEau(c))return 'Nymphe de moustique à la surface';if(id==='larvemou')return '〰 Pend sous la surface pour respirer';if(id==='gerris')return '⛸ Patine sur l\'eau';
   if(id==='gendarme')return '☀ Se chauffe en groupe au soleil';return m0(c)}}
 NAISS_EXCLUES.push('grenouille','libellule','gerris','tetard','larvelib','larvemou','moustique');
 if(window.__sim)window.__sim.aqua=()=>({mares:mares().length,eau:creatures.filter(c=>!c.dead&&c.mare).map(c=>c.sp.id).join(','),terre:creatures.filter(c=>!c.dead&&['perce','gendarme','grenouille','libellule','moustique'].includes(c.sp.id)).map(c=>c.sp.id).join(',')});

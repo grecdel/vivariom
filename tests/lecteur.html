@@ -1,0 +1,32 @@
+<!doctype html><html lang=fr><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Vivariom · Les 59 formes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e211b;color:#fff5dc;font:16px/1.3 system-ui,sans-serif}
+main{margin:auto;width:min(100%,540px);padding:10px 12px 28px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:7px}
+header{margin-bottom:10px}h1{font-size:20px;letter-spacing:1px;margin:0}small{display:block;color:#eabf76;font-size:12px}
+a,button,select{background:#29443a;color:inherit;border:0;border-radius:9px;min-height:45px;padding:8px 12px;font:bold 15px system-ui;cursor:pointer}
+a{background:#b5e4a5;color:#0c271a;text-decoration:none;display:flex;align-items:center}
+select{min-width:0;flex:1}video{display:block;width:100%;height:min(64svh,165vw);object-fit:contain;background:#10271f;margin:9px 0 0;border-radius:8px}
+p{font-size:14px;color:#c5d7c9;margin:10px 0}nav:first-of-type button{flex:1}nav:last-of-type button{min-width:44px;padding:5px}#play{width:62px}button[aria-pressed=true]{background:#f3ce85;color:#172820}
+</style><main><header><h1>VIVARIOM<small>59 formes en mouvement</small></h1></header>
+<nav><button id="portraits" aria-pressed="true">12 groupes</button><button id="scenes" aria-pressed="false">Gestes du bac</button></nav>
+<video muted playsinline autoplay poster="depart.png" aria-label="Animaux de Vivariom" src="Vivariom-Mouvement-01.mp4"></video>
+<nav><button aria-label="Précédent" id="prev">‹</button><select aria-label="Séquence"></select><button aria-label="Pause" id="play">Pause</button><button aria-label="Suivant" id="next">›</button></nav><p id="info"></p>
+</main><script>
+const $=s=>document.querySelector(s),v=$('video'),sel=$('select'),groups=['Colonie','Feuillage','Fleurs','Élytres','Sous-bois','Pierres','Araignées','Coléoptères','Mare','Coccinelles','Mouches','États'];
+const clips=['Vie-du-bac','Nid-2','Araignees-Duo','Ailes','Chasse-Gerris','Envol','Contact'],titles=['Nid et sauteuses','Transport des œufs','Araignées','Ailes et antennes','Gerris en chasse','Sortie de la mare','Prise en vol'];
+let scene=false;
+function start(){v.play().catch(()=>{$('#play').textContent='Lire'})}
+function show(i){i=(i+sel.length)%sel.length;sel.selectedIndex=i;
+if(scene){v.removeAttribute('poster');v.src='Vivariom-'+clips[i]+'.mp4'}else v.src='Vivariom-Mouvement-'+String(i+1).padStart(2,'0')+'.mp4';
+start()}
+function mode(b){scene=b;$('#portraits').setAttribute('aria-pressed',!b);$('#scenes').setAttribute('aria-pressed',b);
+sel.replaceChildren(...(b?titles:groups).map((t,i)=>new Option((i+1)+' · '+t,i)));
+$('#info').textContent=b?'Situations préparées, déplacements autonomes. Certaines prises sont ralenties.':'Profils à vitesse imposée. Les formes sont agrandies individuellement. Les stades fixes restent immobiles.';
+show(0)}
+$('#portraits').onclick=()=>mode(false);$('#scenes').onclick=()=>mode(true);
+$('#next').onclick=()=>show(sel.selectedIndex+1);$('#prev').onclick=()=>show(sel.selectedIndex-1);sel.onchange=()=>{sel.blur();show(sel.selectedIndex)};
+v.onended=()=>show(sel.selectedIndex+1);
+v.onclick=$('#play').onclick=()=>v.paused?start():v.pause();
+function label(){ $('#play').textContent=v.paused?'Lire':'Pause';$('#play').setAttribute('aria-label',v.paused?'Lire':'Pause') }
+v.onplay=v.onpause=label;mode(false)
+</script></html>

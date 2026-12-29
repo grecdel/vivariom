@@ -24,8 +24,12 @@ function araigneeCote(c,alpha){const L=realLen(c)*(typeof ech==='function'?ech(c
   ctx.save();ctx.globalAlpha=alpha;ctx.lineCap='round';ctx.lineJoin='round';
   // 8 pattes : 4 de chaque côté ; celles du côté opposé, plus sombres, derrière le corps
   const ATT=[0.9,0.35,-0.25,-0.85],PIED=[9.0,4.8,-2.6,-7.4],LEVE=[5.0,4.4,4.0,4.6];
+  const signal=geste(c,'zebre'),palpe=geste(c,'palpes');
+  const salut=signal?clamp(signal.t*4,0,1)*(.73+.27*Math.sin(signal.t*10)):0;
+  const bond=c.leap?Math.sin(c.leap.t*TAUP):0;
+  const guet=sau&&c.state==='stalk'?clamp((c.stalk||0)/.6,0,1):0;
   const dessinePattes=loin=>{for(let i=0;i<4;i++){const sd=loin?1:0,p=ph*TAU*0.5+i*TAUP/2+sd*TAUP,ps=mv?Math.sin(p):0,lift=mv?Math.max(0,Math.cos(p))*u*0.7:0;
-    const x0=cx+m*u*ATT[i]*(myg?1.1:1),y0=cy+u*0.35,fx=c.x+m*u*(PIED[i]*(myg?0.9:1)+ps*0.9)+(loin?-m*u*0.4:0),fy=yG-lift,kx=(x0+fx)/2+m*u*(i<2?0.6:-0.6),ky=Math.min(y0,fy)-u*LEVE[i]*(sau?0.8:1);
+    const x0=cx+m*u*ATT[i]*(myg?1.1:1),y0=cy+u*0.35,fx=c.x+m*u*(PIED[i]*(myg?0.9:1)+ps*0.9+(i===0?bond*2-guet*2:0))+(loin?-m*u*0.4:0),fy=yG-lift-u*(i===0?salut*(loin?6:8):0)-u*(bond*(i<2?3:1.4)+(i===0?guet:0)),kx=(x0+fx)/2+m*u*(i<2?0.6:-0.6),ky=Math.min(y0,fy)-u*LEVE[i]*(sau?0.8:1);
     const mx=kx+(fx-kx)*0.55+m*u*(i<2?0.5:-0.5),my=ky+(fy-ky)*0.45-u*0.2,w=u*(myg?0.85:0.5),col=loin?K.fonce:K.patte;
     ctx.globalAlpha=alpha*(loin?0.55:1);segPatte(x0,y0,kx,ky,w,w*0.85,col);segPatte(kx,ky,mx,my,w*0.8,w*0.6,loin?col:K.genou);segPatte(mx,my,fx,fy,w*0.55,w*0.3,col);
     if(!loin&&(myg||estLoup(c)))pattePoils(kx,ky,mx,my,myg?6:3,u*(myg?0.7:0.4),K.poils)}ctx.globalAlpha=alpha};
@@ -44,7 +48,14 @@ function araigneeCote(c,alpha){const L=realLen(c)*(typeof ech==='function'?ech(c
   // chélicères (crochets) et pédipalpes devant
   const hx=cx+m*u*1.7,hy=cy+u*0.5;ctx.fillStyle=myg?K.fonce:K.corps;ctx.beginPath();ctx.ellipse(hx,hy,u*0.55,u*0.85,m*0.3,0,TAU);ctx.fill();
   ctx.strokeStyle='#0a0705';ctx.lineWidth=u*0.28;ctx.beginPath();ctx.moveTo(hx+m*u*0.2,hy+u*0.6);ctx.quadraticCurveTo(hx+m*u*0.55,hy+u*1.3,hx-m*u*0.15,hy+u*1.45);ctx.stroke();
-  const pa=Math.sin(simT*3+c.phase*7)*0.2;ctx.globalAlpha=alpha;segPatte(cx+m*u*1.6,cy+u*0.1,cx+m*u*(2.7+pa*0.5),cy-u*0.5,u*0.35,u*0.3,K.patte);segPatte(cx+m*u*(2.7+pa*0.5),cy-u*0.5,cx+m*u*3.3,yG-u*0.6,u*0.3,u*(estLoup(c)||sau?0.45:0.3),K.genou);
+  const pa=Math.sin(simT*3+c.phase*7)*0.2;ctx.globalAlpha=alpha;
+  if(palpe){
+   for(const s of [-1,1]){
+    const lev=Math.max(0,s*Math.sin(palpe.t*8)),x=cx+m*u*(3.25+s*.4),y=yG-u*(.65+lev*5.2+.22*Math.sin(palpe.t*37));
+    trait([[cx+m*u*1.6,cy],[cx+m*u*2.7,cy-u*.6],[x,y]],s<0?K.fonce:K.patte,u*.34);
+    ell(x,y,u*.54,u*.72,0,'#1c1513','#ae8758',u*.1)
+   }
+  }else{segPatte(cx+m*u*1.6,cy+u*0.1,cx+m*u*(2.7+pa*0.5),cy-u*0.5,u*0.35,u*0.3,K.patte);segPatte(cx+m*u*(2.7+pa*0.5),cy-u*0.5,cx+m*u*3.3,yG-u*0.6,u*0.3,u*(estLoup(c)||sau?0.45:0.3),K.genou)}
   // yeux
   if(sau){ctx.fillStyle='#000';ctx.beginPath();ctx.arc(cx+m*u*1.55,cy-u*0.35,u*0.55,0,TAU);ctx.fill();ctx.fillStyle='rgba(255,255,255,0.85)';ctx.beginPath();ctx.arc(cx+m*u*1.65,cy-u*0.55,u*0.17,0,TAU);ctx.fill();
     ctx.fillStyle='#000';ctx.beginPath();ctx.arc(cx+m*u*0.6,cy-u*1.25,u*0.25,0,TAU);ctx.fill()}
@@ -52,15 +63,19 @@ function araigneeCote(c,alpha){const L=realLen(c)*(typeof ech==='function'?ech(c
   ctx.restore()}
 // l'épeire dans sa toile : vue de face, pattes en étoile, la croix bien visible
 function epeireToile(c,alpha){const L=realLen(c)*(typeof ech==='function'?ech(c):1),u=L/10,K=couleursAra(c);ctx.save();ctx.globalAlpha=alpha;ctx.translate(c.x,c.y);ctx.lineCap='round';
+  const proie=proieToile(c),o=orbOf(c),tisse=o.prog<1;
+  const prise=proie&&dist(c.x,c.y,proie.x,proie.y)<8;
+  if(proie)ctx.rotate(Math.atan2(proie.y-c.y,proie.x-c.x)+TAUP/2);
+  else if(tisse)ctx.rotate(c.ang+TAUP/2);
   const ANG=[-2.5,-2.05,-1.25,-0.75,0.75,1.25,2.05,2.5],lg=[6.5,5.5,5,6.2];
-  for(let i=0;i<8;i++){const a=ANG[i]+Math.sin(simT*0.7+i)*0.03,k=i<4?i:7-i,Lp=u*lg[k],kx=Math.cos(a)*Lp*0.5,ky=Math.sin(a)*Lp*0.5-u*0.8,fx=Math.cos(a)*Lp,fy=Math.sin(a)*Lp+(i===0||i===7?-u*0.5:u*0.4);
+  for(let i=0;i<8;i++){const a=ANG[i]+(prise&&i<4?(-TAUP/2-ANG[i])*.54+.09*Math.sin(simT*17+i):tisse?.15*Math.sin(o.prog*130+i):c.v>.5?.12*Math.sin(c.walkPh+i*TAUP):0),k=i<4?i:7-i,Lp=u*lg[k]*(prise&&i<4?.83:1),kx=Math.cos(a)*Lp*0.5,ky=Math.sin(a)*Lp*0.5-u*0.8,fx=Math.cos(a)*Lp,fy=Math.sin(a)*Lp+(i===0||i===7?-u*0.5:u*0.4);
     segPatte(Math.cos(a)*u*0.8,Math.sin(a)*u*0.6-u*1.5,kx,ky,u*0.45,u*0.38,K.patte);segPatte(kx,ky,fx,fy,u*0.38,u*0.2,K.genou)}
   ctx.fillStyle=K.corps;ctx.beginPath();ctx.ellipse(0,-u*1.6,u*1.3,u*1.5,0,0,TAU);ctx.fill();
   ctx.fillStyle=K.abdo;ctx.beginPath();ctx.ellipse(0,u*1.6,u*2.4,u*2.9,0,0,TAU);ctx.fill();ctx.strokeStyle=K.fonce;ctx.lineWidth=u*0.15;ctx.stroke();
   ctx.fillStyle=K.croix||'#eee';for(const [dx,dy] of [[0,0.4],[0,1.1],[0,1.8],[0,2.6],[-0.8,1.1],[0.8,1.1]]){ctx.beginPath();ctx.arc(dx*u,dy*u,u*0.3,0,TAU);ctx.fill()}
   ctx.fillStyle='#0a0705';for(const sd of [-1,1]){ctx.beginPath();ctx.ellipse(sd*u*0.4,-u*3.1,u*0.3,u*0.45,0,0,TAU);ctx.fill()}
   ctx.restore()}
-const dansToile=c=>{if(c.sp.beh||c.sp.id!=='araignee'||typeof orbs==='undefined')return false;const o=orbs.find(o=>o.owner===c&&o.world===T);return !!(o&&o.prog>0.5&&Math.hypot(c.x-o.x,c.y-o.y)<o.r*0.5)};
+const dansToile=c=>{if(c.sp.beh||c.sp.id!=='araignee'||typeof orbs==='undefined')return false;const o=orbs.find(o=>o.owner===c&&o.world===T);return !!(o&&o.prog>0.5&&Math.hypot(c.x-o.x,c.y-o.y)<=o.r)};
 
 // ---------- la solifuge ----------
 const BSP6=[{id:'solifuge',nom:'Solifuge',la:'Galeodes araneoides',role:'chasseur',h:35,s:45,l:52,spd:45,hz:2,ant:0,start:70,decay:0.12,age:800,...INS({hd:[9,8,'o'],th:[5,6,'o'],ab:[16,9,'o'],sp:60,L:[9,11]})}];
@@ -110,7 +125,7 @@ function solifugeCote(c,alpha){const L=realLen(c)*(typeof ech==='function'?ech(c
 {const dp=drawProfile;drawProfile=function(c,alpha,gray){if(gray){dp(c,alpha,gray);return}
   if(c.sp.id==='solifuge'){solifugeCote(c,alpha);return}
   if(!ANAT){dp(c,alpha,gray);return}
-  if(c.sp.id==='araignee'&&c.state!=='caught'&&!(c.leap||c.saut)){if(dansToile(c))epeireToile(c,alpha);else araigneeCote(c,alpha);if(c.malade&&typeof dessinPlus==='function')dessinPlus(c,ctx);return}
+  if(c.sp.id==='araignee'&&c.state!=='caught'&&!c.saut){if(dansToile(c))epeireToile(c,alpha);else araigneeCote(c,alpha);if(c.malade&&typeof dessinPlus==='function')dessinPlus(c,ctx);return}
   dp(c,alpha,gray)}}
 {const dt0=drawTiny;drawTiny=function(c){if((c.sp.id==='solifuge'||ANAT&&c.sp.id==='araignee')&&realLen(c)*camZ>=2.2){drawProfile(c,1,false);return}dt0(c)}}
 // vue du dessus : chélicères et pédipalpes devant la tête ; solifuge dessinée à part

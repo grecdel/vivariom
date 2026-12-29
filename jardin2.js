@@ -46,9 +46,7 @@ let attaT=0;
 function jardinAtta(dt){attaT-=dt;if(attaT>0)return;attaT=3;for(const col of colonies){if(col.dead||!col.jardin)continue;if(col.wsp&&col.wsp.vid==='fourmi:atta'){col.food=(col.food||0)+Math.min(1,col.jardin*0.04);col.jardin=Math.max(0,col.jardin-0.15)}}}
 {const dc=drawColonies;drawColonies=function(){dc();for(const col of colonies){if(col.dead||!col.jardin)continue;const ch=[...col.chamber],n=Math.min(ch.length,Math.ceil(col.jardin/2));
   for(let q=0;q<n;q++){const k=ch[q];if(k==null)continue;const [x,y]=cxy(k);ctx.fillStyle='#ece8dc';ctx.globalAlpha=0.85;for(let r=0;r<3;r++){ctx.beginPath();ctx.arc(x+((q*7+r*3)%5-2)*0.35,y+0.3-r*0.3,0.55+r*0.15,0,TAU);ctx.fill()}}ctx.globalAlpha=1}}}
-// le morceau de feuille porté au-dessus de la tête
-{const dp=drawProfile;drawProfile=function(c,alpha,gray){dp(c,alpha,gray);if(gray||!c.feuille)return;const d=Math.cos(c.ang)>=0?1:-1,L=realLen(c);ctx.save();ctx.fillStyle='#5aa83a';ctx.strokeStyle='#2e6a1a';ctx.lineWidth=0.2;
-  ctx.beginPath();ctx.moveTo(c.x+d*L*0.3,c.y-L*0.35);ctx.lineTo(c.x+d*L*0.1,c.y-L*1.25);ctx.lineTo(c.x+d*L*0.9,c.y-L*1.05);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}}
+// La charge est dessinée au même point dans les trois vues par feuilleAtta.
 {const m0=mission;mission=function(c){if(c&&!c.dead&&estAtta(c)){if(c.feuille)return '🍃 Rapporte un morceau de feuille au jardin de champignons';if(c.coupe)return '✂ Va découper un morceau de feuille'}return m0(c)}}
 
 // ---------- 11. essaims d'abeilles ----------

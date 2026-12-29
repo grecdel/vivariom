@@ -62,7 +62,7 @@ document.body.insertAdjacentHTML('beforeend','<div id="carnet"></div>');
 function page(titre,txt,cro,mis,garder){const C=$('carnet');if(typeof $==='function'&&$('soin')&&$('soin').style.display==='block')return;
   C.innerHTML=`<svg class="sk" width="70" height="56" viewBox="0 0 70 56">${CROQUIS[cro]||CROQUIS.loupe}</svg><h4>${titre}</h4><div class="tx">${txt}</div>${mis?`<div class="mis">${mis}</div>`:''}<button class="cx" aria-label="Fermer">✕</button>`;
   C.style.display='block';C.classList.remove('vu');void C.offsetWidth;C.classList.add('vu');C.querySelector('.cx').onclick=e=>{e.stopPropagation();C.style.display='none'};
-  CAM.t=garder?14:9;CAM.der=simT;if(garder){CARNET.push({d:Date.now(),titre,txt:String(txt).replace(/<[^>]*>/g,'')});if(CARNET.length>120)CARNET.shift();LS.set('biome_carnet',CARNET)}}
+  CAM.t=garder?14:9;CAM.der=simT;if(garder&&!TUTO_NOSAVE){CARNET.push({d:Date.now(),titre,txt:String(txt).replace(/<[^>]*>/g,'')});if(CARNET.length>120)CARNET.shift();LS.set('biome_carnet',CARNET)}}
 const jourTitre=()=>lvl.sandbox?`Carnet de Camille — ${lvl.nom}`:`Carnet de Camille — jour ${lvlIdx+1}`;
 const misTxt=()=>CAM.missions.length?CAM.missions.map(m=>`${m.ok?'✔':'✎'} À observer : ${m.txt} ${m.ok?'(vu !)':'(0/1)'}`).join('<br>'):'';
 // ---------- départ d'un niveau : page d'introduction ----------
@@ -70,7 +70,7 @@ const misTxt=()=>CAM.missions.length?CAM.missions.map(m=>`${m.ok?'✔':'✎'} À
   if(OPT.camille===false||!lvl||lvl.sandbox||lvl.special==='survie')return;CAM.missions=missionsNiveau(lvl);
   const L=$('lvltxt');if(L)L.insertAdjacentHTML('beforeend',`<div class="carnetbrief"><b>📔 Carnet de Camille — jour ${i+1}</b><span>${INTRO[chapDe(i)]||''}</span>${CAM.missions.length?`<i>${CAM.missions.map(m=>'✎ À observer : '+m.txt).join('<br>')}</i>`:''}</div>`);
   CAM.intro=true}}
-{const go=$('bgo'),g0=go.onclick;go.onclick=e=>{g0&&g0(e);if(CAM.intro&&OPT.camille!==false){CAM.intro=false;setTimeout(()=>{if(state==='play')page(jourTitre(),INTRO[chapDe(lvlIdx)]||'',lvlIdx===0?'plante':'bete',misTxt(),true)},600)}}}
+{const go=$('bgo'),g0=go.onclick;go.onclick=e=>{g0&&g0(e);if(CAM.intro&&OPT.camille!==false){CAM.intro=false;const session=CAM;setTimeout(()=>{if(CAM===session&&state==='play')page(jourTitre(),INTRO[chapDe(lvlIdx)]||'',lvlIdx===0?'plante':'bete',misTxt(),true)},600)}}}
 // ---------- événements : missions réussies et commentaires ----------
 {const jl=jlog;jlog=function(ic,txt){jl(ic,txt);if(!camilleOn())return;const s=String(txt);
   for(const m of CAM.missions)if(!m.ok&&m.re&&m.re.test(s)){m.ok=true;missionFaite(m);return}

@@ -9,9 +9,10 @@ function ell(x,y,rx,ry,rot,fill,trait,lw){ctx.beginPath();ctx.ellipse(x,y,Math.m
 function trait(pts,col,w){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke()}
 // palette par espèce (variantes comprises)
 function couleursIns(c){const id=c.sp.id,v=c.sp.vid||'',h=c.sp.h,s=c.sp.s,l=c.sp.l,base=hsl(h,s*0.75,Math.max(10,l*0.8)),fonce=hsl(h,s*0.6,Math.max(6,l*0.35));
-  if(id==='fourmi'||id==='reine'){if(v.includes('noire'))return {tete:'#1d1a18',thorax:'#24201d',abdo:'#141210',patte:'#2a2522',fonce:'#000'};
+  if(id==='fourmi'||id==='reine'){if(v.includes('noire'))return {tete:'#34333a',thorax:'#484751',abdo:'#23242c',patte:'#918575',fonce:'#b2a794'};
     if(v.includes('moissonneuse'))return {tete:hsl(6,55,26),thorax:'#231816',abdo:'#161010',patte:'#2a1c18',fonce:'#000'};
     if(v.includes('atta'))return {tete:hsl(18,60,32),thorax:hsl(18,55,30),abdo:hsl(18,45,24),patte:hsl(18,45,30),fonce:hsl(18,50,12)};
+    if(c.titre)return {tete:'#ee8551',thorax:'#cf6440',abdo:'#894231',patte:'#db8e59',fonce:'#c97846'};
     return {tete:hsl(12,60,32),thorax:hsl(12,60,34),abdo:'#2a1a14',patte:hsl(12,45,30),fonce:'#120a06'}}
   if(id==='coccinelle')return {elytre:hsl(h,s,l),point:'#111',pronotum:'#141414',blanc:'#f0ece0',patte:'#1a1a1a',fonce:'#000'};
   if(id==='mouche'){if(v.includes('drosophile'))return {corps:hsl(35,45,48),oeil:'#c42b1c',patte:'#3a2a1a',aile:'rgba(220,235,255,0.45)',fonce:'#2a1a0a'};return {corps:hsl(150,55,32),reflet:hsl(160,70,55),oeil:'#a8281c',patte:'#1a1a1a',aile:'rgba(220,235,255,0.45)',fonce:'#0a1a12'}}
@@ -26,10 +27,13 @@ function pattes6(c,u,m,yG,ax,ay,P,col,colLoin,loin){const ph=(c.walkPh||0),mv=(c
   for(let i=0;i<3;i++){const [at,pd,kh,w,arr]=P[i],p=ph*TAU*0.5+i*TAUP+(loin?TAUP:0),ps=mv?Math.sin(p):0,lift=mv?Math.max(0,Math.cos(p))*u*0.5:0;
     const x0=ax+m*u*at,y0=ay,fx=c.x+m*u*(pd+ps*0.7)+(loin?-m*u*0.3:0),fy=c.fly?ay+u*2.2:yG-lift,kx=x0+(fx-x0)*0.45+m*u*(arr?-0.6:0.4),ky=Math.min(y0,fy)-u*kh;
     const cc=loin?colLoin:col;ctx.globalAlpha*=loin?0.55:1;segPatte(x0,y0,kx,ky,u*w,u*w*0.85,cc);segPatte(kx,ky,fx,fy,u*w*0.75,u*w*0.35,cc);ctx.globalAlpha/=loin?0.55:1}}
-function antennes(c,u,m,hx,hy,type,col,len){const wg=Math.sin(simT*5+c.phase*7)*0.15;ctx.lineCap='round';
+function antennes(c,u,m,hx,hy,type,col,len){const rencontre=geste(c,'reconnait'),examen=geste(c,'observe')||geste(c,'distance');
+  const wg=rencontre?.37*Math.sin(rencontre.t*12):Math.sin(simT*5+c.phase*7)*0.15;
+  if(duo(c)&&['reconnait','observe','distance'].includes(duo(c).code))col='#bea37b';
+  if(rencontre)len*=1.53;ctx.lineCap='round';
   for(const loin of [true,false]){ctx.globalAlpha*=loin?0.5:1;const o=loin?-u*0.2:0;
     if(type==='coude'){const sx=hx+m*u*len*0.45,sy=hy-u*len*0.35+o;trait([[hx,hy+o],[sx,sy],[sx+m*u*len*0.55,sy+u*len*(0.1+wg)]],col,u*0.22)}
-    else if(type==='massue'){const tx=hx+m*u*len*0.8,ty=hy-u*len*0.4+o;trait([[hx,hy+o],[tx,ty]],col,u*0.18);ell(tx,ty,u*0.35,u*0.25,0,col)}
+    else if(type==='massue'){const tx=hx+m*u*len*0.8,ty=hy-u*len*(.4+(examen?.44*Math.sin(examen.t*11):0))+o;trait([[hx,hy+o],[tx,ty]],col,u*0.18);ell(tx,ty,u*0.35,u*0.25,0,col)}
     else if(type==='lame'){for(let q=0;q<3;q++)trait([[hx+m*u*0.6,hy-u*0.3+o+q*u*0.3],[hx+m*u*1.6,hy-u*0.8+o+q*u*0.45]],col,u*0.18)}
     else{ctx.beginPath();ctx.moveTo(hx,hy+o);ctx.quadraticCurveTo(hx+m*u*len*0.4,hy-u*len*(0.55+wg),hx+m*u*len,hy-u*len*(0.2+wg)+o);ctx.strokeStyle=col;ctx.lineWidth=u*0.16;ctx.stroke()}
     ctx.globalAlpha/=loin?0.5:1}}
@@ -43,14 +47,23 @@ function insecteCote(c,alpha){const id=c.sp.id,L=realLen(c)*(typeof ech==='funct
     ell(c.x-m*u*3.4,y-u*0.2,u*(R?2.9:2.3),u*(R?2.0:1.6),-m*0.2,K.abdo,K.fonce,u*0.1);// gastre
     ell(c.x-m*u*1.3,y-u*0.1,u*0.45,u*0.65,0,K.thorax);// pétiole (nœud)
     ell(c.x+m*u*0.6,y,u*(R?2.1:1.6),u*(R?1.1:0.8),m*0.15,K.thorax,K.fonce,u*0.1);// thorax
+    if((c.sp.vid||'').includes('noire'))ell(c.x-m*u*3.6,y-u,u*1.3,u*.28,-m*.2,'#777985');
     if(R){ctx.globalAlpha=alpha*0.4;aile(c.x+m*u*0.4,y-u*0.6,c.x-m*u*5,y-u*1.4,u*0.9,'rgba(230,230,240,0.6)',true);ctx.globalAlpha=alpha}
     const hx=c.x+m*u*2.9,hy=y-u*0.3;ell(hx,hy,u*1.2,u*1.0,0,K.tete,K.fonce,u*0.1);ell(hx+m*u*0.4,hy-u*0.3,u*0.28,u*0.22,0,'#050505');
     trait([[hx+m*u*1.0,hy+u*0.4],[hx+m*u*1.7,hy+u*0.6],[hx+m*u*1.4,hy+u*0.95]],K.fonce,u*0.3);// mandibule
     pattes6(c,u,m,yG,c.x+m*u*0.6,y+u*0.3,[[0.9,3.2,1.6,0.32],[0.2,0.4,1.8,0.32],[-0.4,-2.6,1.9,0.32,1]],K.patte,K.fonce,false);
     antennes(c,u,m,hx+m*u*0.5,hy-u*0.6,'coude',K.patte,3.2)}
-  else if(id==='coccinelle'){const hb=u*2.2,y=yG-hb;pattes6(c,u,m,yG,c.x,y+u*1.2,[[0.9,2.4,0.5,0.35],[0,0.2,0.6,0.35],[-0.9,-2,0.6,0.35]],K.patte,K.fonce,true);
+  else if(id==='coccinelle'){const hb=u*2.2,y=yG-hb;if(!c.fly){pattes6(c,u,m,yG,c.x,y+u*1.2,[[0.9,2.4,0.5,0.35],[0,0.2,0.6,0.35],[-0.9,-2,0.6,0.35]],K.patte,K.fonce,true);
     pattes6(c,u,m,yG,c.x,y+u*1.2,[[0.9,2.4,0.5,0.35],[0,0.2,0.6,0.35],[-0.9,-2,0.6,0.35]],K.patte,K.fonce,false);
-    if(c.fly){aile(c.x,y-u*1.2,c.x-m*u*5,y-u*3.5,u*1.3,'rgba(220,225,235,0.5)',true,true);ctx.save();ctx.translate(c.x,y);ctx.rotate(-m*0.6);ctx.translate(-c.x,-y)}
+    }else{
+      ctx.save();ctx.translate(c.x,y);ctx.scale(m,1);
+      ell(-.4*u,.84*u,3.45*u,1.18*u,0,K.fonce);
+      for(let j=-1;j<=1;j++)trait([[j*u*1.6,1.5*u],[(j*1.6-.55)*u,2.16*u],[(j*1.6-1.25)*u,2.06*u]],K.patte,.23*u);
+      const beat=.68+.57*Math.sin(simT*49+(c.phase||0)*7);
+      aile(1.6*u,.08*u,(1.6-7*Math.cos(beat))*u,(.08-7*Math.sin(beat))*u,1.08*u,'rgba(226,238,249,.66)',true,false);
+      ctx.restore();
+      ctx.save();ctx.translate(c.x+m*2.6*u,y+u);ctx.rotate(m*.54);ctx.translate(-c.x-m*2.6*u,-y-u)
+    }
     ctx.fillStyle=K.elytre;ctx.beginPath();ctx.ellipse(c.x-m*u*0.4,y+u*1.2,u*3.6,u*3.1,0,TAUP,TAU);ctx.closePath();ctx.fill();ctx.strokeStyle=K.fonce;ctx.lineWidth=u*0.12;ctx.stroke();
     const pts=(c.sp.vid||'').includes('2pts')?[[-0.4,-1.8]]:(c.sp.vid||'').includes('asiatique')?[[-2,-0.8],[-0.9,-2.1],[0.5,-1.4],[1.6,-0.6],[-0.4,-0.6],[-2.5,0.4]]:[[-2.1,-0.9],[-0.6,-2.2],[1.0,-1.2],[-0.8,-0.7]];
     for(const [dx,dy] of pts)ell(c.x-m*u*0.4+m*dx*u,y+u*1.2+dy*u,u*0.62,u*0.55,0,K.point);
@@ -62,7 +75,12 @@ function insecteCote(c,alpha){const id=c.sp.id,L=realLen(c)*(typeof ech==='funct
     ell(c.x-m*u*2.4,y+u*0.2,u*2.4,u*1.6,-m*0.1,K.corps,K.fonce,u*0.1);if(K.reflet){ctx.globalAlpha=alpha*0.5;ell(c.x-m*u*2.5,y-u*0.6,u*1.3,u*0.4,0,K.reflet);ctx.globalAlpha=alpha}
     ell(c.x+m*u*0.6,y-u*0.2,u*1.8,u*1.6,0,K.corps,K.fonce,u*0.1);
     ctx.strokeStyle=K.fonce;ctx.lineWidth=u*0.1;ctx.beginPath();for(let q=0;q<7;q++){const a=-2.6+q*0.35,x=c.x+m*u*0.6+Math.cos(a)*u*1.6*m,yy=y-u*0.2+Math.sin(a)*u*1.6;ctx.moveTo(x,yy);ctx.lineTo(x+Math.cos(a)*u*0.6*m,yy+Math.sin(a)*u*0.6)}ctx.stroke();
-    aile(c.x+m*u*0.3,y-u*1.2,c.x-m*u*(c.fly?3.5:5.2),y-u*(c.fly?3.5:1.6),u*1.3,K.aile,true,c.fly);
+    const danse=geste(c,'aile');
+    if(danse){
+     const angle=.76+.24*Math.sin(danse.t*49);
+     aile(c.x+m*u*.3,y-u*1.2,c.x-m*u*4.9,y-u*1.35,u*.92,K.aile,true,false);
+     aile(c.x+m*u*.3,y-u*1.2,c.x-m*u*5.6*Math.cos(angle),y-u*(1.2+5.6*Math.sin(angle)),u*1.3,'rgba(226,236,255,.72)',true,false)
+    }else aile(c.x+m*u*0.3,y-u*1.2,c.x-m*u*(c.fly?3.5:5.2),y-u*(c.fly?3.5:1.6),u*1.3,K.aile,true,c.fly);
     const hx=c.x+m*u*2.8,hy=y-u*0.1;ell(hx,hy,u*1.25,u*1.35,0,K.fonce);ell(hx+m*u*0.15,hy-u*0.1,u*1.0,u*1.15,0,K.oeil);ctx.fillStyle='rgba(255,255,255,0.35)';ctx.beginPath();ctx.arc(hx+m*u*0.4,hy-u*0.6,u*0.25,0,TAU);ctx.fill();
     trait([[hx+m*u*0.6,hy+u*1.0],[hx+m*u*0.9,hy+u*1.9]],K.fonce,u*0.3);
     pattes6(c,u,m,yG,c.x+m*u*0.6,y+u*0.8,[[1,2.6,1.2,0.25],[0.4,0.4,1.3,0.25],[-0.2,-2.2,1.4,0.25,1]],K.patte,K.fonce,false);
@@ -92,7 +110,8 @@ function insecteCote(c,alpha){const id=c.sp.id,L=realLen(c)*(typeof ech==='funct
   else if(id==='grillon'){const hb=u*1.7,y=yG-hb;
     const saut=(sd)=>{const x0=c.x-m*u*1.2,y0=y+u*0.3,kx=c.x-m*u*3.6,ky=y-u*1.8,fx=c.x-m*u*4.6+sd*m*u*0.4,fy=yG;ctx.globalAlpha=alpha*(sd?0.5:1);segPatte(x0,y0,kx,ky,u*0.9,u*0.5,K.patte);segPatte(kx,ky,fx,fy,u*0.35,u*0.2,K.patte);ctx.globalAlpha=alpha};
     saut(1);pattes6(c,u,m,yG,c.x+m*u*0.8,y+u*0.5,[[0.6,2.2,0.9,0.28],[0,0.6,1.0,0.28],[-0.1,0.5,0,0.01]],K.patte,K.fonce,true);
-    ell(c.x-m*u*2.0,y,u*3.0,u*1.4,-m*0.05,K.corps,'#4a443c',u*0.12);ctx.fillStyle=K.aile;ctx.beginPath();ctx.ellipse(c.x-m*u*1.6,y-u*0.7,u*2.6,u*0.6,-m*0.05,0,TAU);ctx.fill();
+    ell(c.x-m*u*2.0,y,u*3.0,u*1.4,-m*0.05,K.corps,'#4a443c',u*0.12);ctx.fillStyle=K.aile;ctx.beginPath();const appel=geste(c,'appel'),angle=appel?.35+.17*Math.sin(appel.t*35):.05;
+    ctx.ellipse(c.x-m*u*1.6,y-u*(appel?1.32:.7),u*2.6,u*0.6,m*(appel?angle:-angle),0,TAU);ctx.fill();if(appel){ctx.strokeStyle='#ffdd96';ctx.lineWidth=u*.16;ctx.stroke()}
     trait([[c.x-m*u*4.8,y-u*0.2],[c.x-m*u*6.4,y-u*0.8]],K.fonce,u*0.18);trait([[c.x-m*u*4.8,y+u*0.2],[c.x-m*u*6.4,y+u*0.4]],K.fonce,u*0.18);// cerques
     ell(c.x+m*u*1.4,y-u*0.2,u*1.4,u*1.3,0,K.corps);const hx=c.x+m*u*2.9,hy=y-u*0.1;ell(hx,hy,u*1.1,u*1.15,0,K.corps);ell(hx+m*u*0.3,hy-u*0.4,u*0.3,u*0.3,0,'#3a3020');
     saut(0);pattes6(c,u,m,yG,c.x+m*u*0.8,y+u*0.5,[[0.6,2.2,0.9,0.28],[0,0.6,1.0,0.28],[-0.1,0.5,0,0.01]],K.patte,K.fonce,false);
@@ -115,7 +134,7 @@ function insecteCote(c,alpha){const id=c.sp.id,L=realLen(c)*(typeof ech==='funct
   if(typeof onStem==='function'&&onStem(c)){if(c.sp.id!=='mante'){dp(c,alpha,gray);return}const P=Object.create(c);P.x=0;P.y=-CS*0.5;P.ang=0;P.v=0;const up=Math.sin(c.ang)<=0.2;
     const Lb=realLen(c)*(typeof ech==='function'?ech(c):1)*0.6,sol=surfY(clamp(Math.floor(c.x/CS),0,COLS-1))-1,dy=Math.min(0,sol-(c.y+Lb));ctx.save();ctx.translate(c.x,c.y+dy);ctx.rotate(up?-Math.PI/2:Math.PI/2);insecteCote(P,alpha);ctx.restore();return}
   if(c.sp.id==='bousier'&&c.ball&&c.state==='roll'){dp(c,alpha,gray);return}
-  insecteCote(c,alpha);if(c.malade&&typeof dessinPlus==='function')dessinPlus(c,ctx)}}
+  insecteCote(c,alpha);if((c.malade||c.sp.id==='grillon'&&c.chante)&&typeof dessinPlus==='function')dessinPlus(c,ctx)}}
 
 // ---------- échelles : décors et plantes à la bonne taille par rapport aux bêtes ----------
 // (une pierre plate de 3,5 cm était plus petite qu'une mygale) : tailles réelles en mm, CS = 2,5 mm par case.

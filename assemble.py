@@ -32,13 +32,20 @@ rep("    shapePath(sh,len,wid,0,0,1);ctx.strokeStyle=lc;ctx.globalAlpha=alpha*br
     "    shapePath(sh,len,wid,0,0,1);ctx.strokeStyle=lc;if(!NAT()){ctx.globalAlpha=alpha*bright*(0.15+0.45*p)*(FIN()?0.5:1);ctx.lineWidth=FIN()?1.6:3;ctx.stroke()}\n    ctx.globalAlpha=alpha*(0.6+0.4*bright);ctx.lineWidth=FIN()?0.6:1;ctx.stroke();\n    if(!gray&&!FIN()&&len*wid>25){")
 rep("    if(i===0){ctx.globalAlpha=alpha;ctx.fillStyle=lc;ctx.fillRect(len/2-3,-wid/2+1,2,2);ctx.fillRect(len/2-3,wid/2-3,2,2)}",
     "    if(i===0){ctx.globalAlpha=alpha;if(NAT()&&!gray){ctx.fillStyle='#0a0a0a';for(const sy of [-1,1]){ctx.beginPath();ctx.arc(len/2-2,sy*(wid/2-1.6),0.9,0,TAU);ctx.fill()}}else{ctx.fillStyle=lc;ctx.fillRect(len/2-3,-wid/2+1,2,2);ctx.fillRect(len/2-3,wid/2-3,2,2)}}")
-core=open('biome_core.js').read()+'\n'+open('variants.js').read()+'\n'+open('unlocks.js').read()+'\n'+open('decor.js').read()+'\n'+open('topview.js').read()+'\n'+open('profile.js').read()+'\n'+open('devices.js').read()+'\n'+open('links.js').read()+'\n'+open('lure.js').read()+'\n'+open('species2.js').read()+'\n'+open('species3.js').read()
+core=open('art/commandes.js').read()+'\n'+open('biome_core.js').read()+'\n'+open('variants.js').read()+'\n'+open('unlocks.js').read()+'\n'+open('decor.js').read()+'\n'+open('topview.js').read()+'\n'+open('profile.js').read()+'\n'+open('devices.js').read()+'\n'+open('links.js').read()+'\n'+open('lure.js').read()+'\n'+open('species2.js').read()+'\n'+open('species3.js').read()
 main=open('biome_main.js').read()+'\n'+open('menu.js').read()+'\n'+open('extras.js').read()+"\n"+open('tutorial.js').read()+"\n"+open('ambiance.js').read()+'\n'+open('save.js').read()+'\n'+open('bascule.js').read()+'\n'+open('tiroir.js').read()+'\n'+open('soie.js').read()+'\n'+open('instincts.js').read()+'\n'+open('decor_top.js').read()+'\n'+open('aide.js').read()+'\n'+open('ctrl.js').read()+'\n'+open('defis.js').read()+'\n'+open('langue.js').read()+'\n'+open('fixes.js').read()+"\n"
 # fichiers ajoutés après fixes.js (modes de jeu, bêtes, milieu, salle, confort, savoir)
-for f in ['progres.js','vie.js','vegetal.js','milieu.js','salle2.js','confort.js','savoir.js','soins.js','aqua.js','jardin2.js','famille.js','grand.js','histoire.js','anatomie.js','anatomie2.js','anatomie3.js','dessus.js','physique.js','phryne.js','contact.js','sol.js','vegdessus.js']:
+for f in ['progres.js','vie.js','vegetal.js','milieu.js','salle2.js','confort.js','savoir.js','soins.js','aqua.js','jardin2.js','famille.js','grand.js','histoire.js','anatomie.js','anatomie2.js','anatomie3.js','dessus.js','physique.js','phryne.js','contact.js','sol.js','vegdessus.js','mare_art.js','envol.js','dorsales.js','famille_art.js','rencontres.js','vol_art.js','replay.js']:
     main+=open(f).read()+'\n'
 main=main.replace("for(const id of order)for(const c of creatures)if(c.sp.id===id)drawCreature(c,1,false);",
  "for(const id of order)for(const c of creatures)if(c.sp.id===id){drawProfile(c,1,false);if(c.load){const h=c.segs[0];ctx.fillStyle=c.load.type==='grain'?(c.load.t===1?'#8a6a3a':'#d8b060'):'#ffb43a';ctx.fillRect(h.x+Math.cos(h.a)*5-1.5,h.y+Math.sin(h.a)*5-1.5,3,3)}}")
+# Actifs autonomes intégrés une seule fois. Les deux vues partagent la même source.
+import base64
+def png_data(name):
+    with open('art/src-'+name+'.png','rb') as f:
+        return 'data:image/png;base64,'+base64.b64encode(f.read()).decode('ascii')
+art=open('art/profils.js').read()+'\n'+open('art/dorsal.js').read().replace('parts={body,wing}', 'parts={body,wing};dorsalReady=true').replace("'@@SOURCE@@'",'sources.abeille')
+main+=open('art/raccord.js').read().replace('// INSERT_ART',art).replace('@BEE@',png_data('abeille')).replace('@STICK@',png_data('phasme'))
 html=r'''<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -157,7 +164,7 @@ canvas#c{display:block;position:fixed;inset:0}
 #legend{display:none;position:fixed;left:8px;right:56px;top:96px;z-index:3;flex-wrap:wrap;gap:3px 10px;font:600 10px -apple-system,Roboto,sans-serif;color:#ddd;background:#000b;padding:5px 8px;border-radius:8px;pointer-events:none}
 #legend span{display:flex;align-items:center;gap:4px}#legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
 #zoomui button{width:38px;height:38px;border-radius:10px;background:#0b0b0bdd;border:1px solid #444;color:#ddd;font:600 18px -apple-system,Roboto,sans-serif}
-#devp{position:fixed;inset:0;z-index:6;display:none;align-items:flex-end;justify-content:center;background:#0006;padding:12px}
+#devp{position:fixed;inset:0;z-index:21;display:none;align-items:flex-end;justify-content:center;background:#0006;padding:12px}
 #devp .dbox{width:100%;max-width:440px;background:#070707;border:1px solid #444;border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.45;color:#ccc}
 #devp h2{font:600 18px Georgia,serif;margin:0 0 4px;color:#eee}#devp p{margin:4px 0 8px;color:#999}
 .drow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}.drow input[type=range]{flex:1;max-width:55%;accent-color:#ffe94d}.drow input[type=checkbox]{width:22px;height:22px;accent-color:#ffe94d}
@@ -351,6 +358,11 @@ body.cotew #soin{bottom:auto;top:150px;max-height:calc(100vh - 320px);overflow-y
 body.land #carnet{left:184px;right:66px;bottom:auto;top:46px;font-size:13px}body.land.left #carnet{left:66px;right:184px}
 body.cotew #carnet{left:10px!important;right:calc(var(--cote) + 10px)!important;width:auto!important;transform:rotate(-1deg)!important}
 @media (max-width:700px){body.ctrlb:not(.land) #carnet{bottom:192px}}
+@media(max-width:899px){
+ body:not(.land):not(.left) #carnet{right:64px}
+ body.left:not(.land) #carnet{left:64px}
+ body:not(.land) #carnet .cx{min-width:34px;min-height:34px;right:0;top:0}
+}
 .carnetbrief{display:block;margin:10px 0;background:#efe3c2;color:#3a2a14;border-radius:4px;padding:9px 12px;font:13.5px/1.4 Georgia,serif;text-align:left;background-image:repeating-linear-gradient(#efe3c2 0 20px,#d8c79c 20px 21px)}
 .carnetbrief b{display:block;font-style:italic;color:#5a3a14;margin-bottom:3px}.carnetbrief span{display:block}.carnetbrief i{display:block;color:#6a3010;margin-top:4px}
 #carnetp{z-index:62}.livre{display:grid;gap:8px}.livre .lp{background:#efe3c2;color:#3a2a14;border-radius:4px;padding:8px 12px;font:13.5px/1.4 Georgia,serif}.livre h4{margin:0 0 3px;font-style:italic;color:#5a3a14}.livre p{margin:0}.livre small{color:#7a6040}
@@ -372,6 +384,14 @@ body.grand .box,body.grand #hud,body.grand #pal,body.grand #ctrlbar,body.grand #
 body.tgrand .box,body.tgrand #hud,body.tgrand #pal,body.tgrand #ctrlbar,body.tgrand #vnav,body.tgrand #aide{zoom:1.32}
 body.contraste #c{filter:contrast(1.3) saturate(1.25) brightness(1.08)}body.contraste .box{border-color:#fff!important}body.contraste .dim{color:#ddd!important}body.contraste #hud{background:#000}
 body.dalto-d #c{filter:url(#fdeut)}body.dalto-p #c{filter:url(#fprot)}body.contraste.dalto-d #c{filter:url(#fdeut) contrast(1.3)}body.contraste.dalto-p #c{filter:url(#fprot) contrast(1.3)}
+#devp .dbox{max-height:92dvh;overflow:auto}
+#viewsw button svg,#ctrlbtn svg,#vnjournal svg,#ctrlbar .ci svg{vertical-align:middle;width:19px;height:19px}
+#viewsw button svg{margin-right:4px}
+#viewsw .on svg{background:#17352b;border-radius:4px}
+#vnjournal{padding:4px 8px}
+#zens svg,.big svg{vertical-align:middle}
+body.land #viewsw button svg{margin:0}
+@media(min-height:650px){body:not(.land) #viewsw button{min-height:44px}body:not(.land) #zoomui button{width:44px;height:44px}}
 </style>
 </head>
 <body>

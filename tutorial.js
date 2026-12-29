@@ -28,7 +28,7 @@ const TSTEPS=[
   need:1,alt:()=>tool==='pluie'&&!inSide()?backToSide:null,enter:()=>{TU.lastTap=null},done:()=>TU.lastTap==='pluie'},
  {h:'Ton objectif',p:'En haut : le <b>niveau</b>, la <b>barre de progression</b> et le <b>chrono</b>. Le chrono n\'avance que si toutes les espèces vont bien. Ici : au moins 5 plantes pendant 1 minute.',r:()=>{const r=elRect('#hud');return r&&{x:r.x+4,y:r.y+2,w:r.w-8,h:Math.min(r.h,62)}}},
  {h:'Les vues',p:'Ces boutons changent la façon de regarder : <b>▭ Coupe</b> (la tranche), <b>◪ 3/4</b> (en relief) et <b>◉ Dessus</b> (vu d\'en haut). Tu pourras les essayer plus tard.',r:()=>elRect('#viewsw')},
- {h:'La main libre',p:'Avec <b>✋ Main</b>, tu ne poses rien : tu <b>touches une bête</b> pour la choisir, puis un endroit pour l\'y <b>guider</b>. Ici il n\'y a que des plantes, mais ça servira dès le niveau suivant !',
+ {h:'La main libre',p:'Avec <b>✋ Main</b>, tu ne poses rien : tu <b>touches une bête</b> pour <b>observer son activité</b>. Ici il n\'y a que des plantes, mais ça servira dès le niveau suivant !',
   todo:()=>'Touche ✋ Main (ou « Suivant »)',r:()=>elRect('#pal [data-hand]'),enter:()=>{TU.mark=tool},done:()=>!!TU.mark&&!tool},
  {h:'Le journal',p:'Le <b>📓 journal</b> raconte tout ce qui se passe : naissances, disparitions, pluies… Ouvre-le quand tu te demandes ce qui est arrivé. Bon jeu !',
   todo:()=>'Touche 📓 ou « Terminer »',r:()=>elRect('#vnjournal'),done:()=>isShown($('journal')),last:true}];
@@ -61,7 +61,23 @@ function endTuto(seen){if(seen)LS.set('biome_tuto',1);const was=TU.on;TU.on=fals
 // repérer l'outil utilisé à chaque toucher
 const tapAction0=tapAction;tapAction=function(x,y){const t=tool;tapAction0(x,y);if(TU.on)TU.lastTap=t};
 // déclenchement : « Commencer » du niveau 1, la première fois (ou via « Revoir le tutoriel »)
-$('bgo').addEventListener('click',()=>{if(lvlIdx===0&&lvl&&!lvl.sandbox&&(TU.force||!LS.get('biome_tuto',null)))setTimeout(startTuto,60)});
-const startLevelT=startLevel;startLevel=function(i){if(TU.on)endTuto(false);TUTO_NOSAVE=false;TU.force=false;startLevelT(i)};
-$('ttuto').onclick=()=>{startLevel(0);TUTO_NOSAVE=true;TU.force=true;$('bgo').click()};
+$('bgo').addEventListener('click',()=>{if(lvlIdx===0&&lvl&&!lvl.sandbox&&(TU.force||!LS.get('biome_tuto',null)))scheduleTutorial()});
+const startLevelT=startLevel;startLevel=function(i){if(TU.on)endTuto(false);clearTimeout(tutorialTimer);TUTO_NOSAVE=openingReplay;TU.force=openingReplay;startLevelT(i)};
+let openingReplay=false,tutorialTimer;
+function scheduleTutorial(){
+  clearTimeout(tutorialTimer);
+  tutorialTimer=setTimeout(()=>{if(state==='play'&&lvlIdx===0&&!lvl.sandbox)startTuto()},60)
+}
+function replayTutorial(){
+  openingReplay=true;
+  try{startLevel(0)}finally{openingReplay=false}
+  $('bgo').click()
+}
+function leaveReplay(){
+  if(!TUTO_NOSAVE)return;
+  clearTimeout(tutorialTimer);
+  endTuto(false);TUTO_NOSAVE=false;TU.force=false;
+  $('carnet').style.display='none'
+}
+$('ttuto').onclick=replayTutorial;
 window.__tuto={get on(){return TU.on},get step(){return TU.i},next:()=>tuNext(),skip:()=>endTuto(true)};

@@ -1,7 +1,8 @@
 // ================= MENU DE JEU : titre, campagne, bac à sable =================
 const $=id=>document.getElementById(id);
 const htmlText=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){if(saveWritesBlocked)return false;try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+let TUTO_NOSAVE=false; // Revoir le tutoriel reste isolé jusqu’à la sortie du niveau.
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){if(saveWritesBlocked||TUTO_NOSAVE)return false;try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 // progression : niveaux terminés
 let STARS=LS.get('biome_stars',{});
 let done=new Set(LS.get('biome_done',null)||Array.from({length:Math.max(0,unlocked-1)},(_,i)=>i));
@@ -10,7 +11,7 @@ function markDone(i){done.add(i);LS.set('biome_done',[...done])}
 function hideAll(){for(const id of ['title','menu','room','vsheet','opts','brief','end','vnav','vstrip'])$(id).style.display='none'}
 
 // ---------- écran titre ----------
-function showTitle(){if(lvl&&lvl.sandbox&&curViv&&!saveCurrent())return;saveResume();hideAll();state='menu';paused=true;$('title').style.display='flex';hud()}
+function showTitle(){if(lvl&&lvl.sandbox&&curViv&&!saveCurrent())return;saveResume();leaveReplay();hideAll();state='menu';paused=true;$('title').style.display='flex';hud()}
 $('tcamp').onclick=()=>showMenu();
 $('tsand').onclick=()=>showRoom();
 $('tfiche').onclick=()=>openFiches();
@@ -43,11 +44,11 @@ $('topt').onclick=openOpts;
 $('licok').onclick=()=>{$('lic').style.display='none'};
 
 // ---------- campagne ----------
-function showMenu(){saveResume();hideAll();state='menu';paused=true;$('menu').style.display='flex';
+function showMenu(){saveResume();leaveReplay();hideAll();state='menu';paused=true;$('menu').style.display='flex';
   const total=LEVELS.length,nd=[...done].filter(i=>i<total).length,ns=Object.values(STARS).reduce((a,b)=>a+b,0);
   let h=`<div class="mhead"><button class="back" id="mback">← Menu</button><h1>Campagne</h1><span class="dim">${nd}/${total} · ⭐ ${ns}/${total*3}</span></div>`;
   const RS=LS.get('biome_resume',null);
-  if(RS&&LEVELS[RS.i])h+=`<button class="resume" id="mresume"><span class="rplay">▶</span><span><b>Reprendre : Niveau ${RS.i+1} — ${LEVELS[RS.i].nom} (${fmt(RS.goalT||0)})</b><small>objectif ${fmt(RS.goalT||0)} / ${fmt(LEVELS[RS.i].goal.t)} · partie laissée en cours</small></span></button>`;
+  if(RS&&Number.isInteger(RS.i)&&LEVELS[RS.i])h+=`<button class="resume" id="mresume"><span class="rplay">▶</span><span><b>Reprendre : Niveau ${RS.i+1} — ${LEVELS[RS.i].nom} (${fmt(RS.goalT||0)})</b><small>objectif ${fmt(RS.goalT||0)} / ${fmt(LEVELS[RS.i].goal.t)} · partie laissée en cours</small></span></button>`;
   CHAPTERS.forEach((C,ci)=>{
     if(C.soon){h+=`<div class="chap soon"><div class="ch"><span class="ci">${C.ic}</span><div><b>${C.nom}</b><small>En préparation</small></div></div><p>${C.txt}</p></div>`;return}
     const n=C.lv.filter(i=>done.has(i)).length,open=isOpen(C.lv[0]);
@@ -68,13 +69,31 @@ const win0=win;win=function(){clearResume();const first=!done.has(lvlIdx);markDo
 
 // ---------- reprendre un niveau de campagne laissé en cours ----------
 // un seul emplacement : la dernière partie de campagne quittée en cours de jeu
-let TUTO_NOSAVE=false;// vrai pendant « Revoir le tutoriel » : on n'écrase pas la partie en cours
-function clearResume(){if(lvl&&lvl.special)return;try{localStorage.removeItem('biome_resume')}catch(e){}}
+
+function clearResume(){if(TUTO_NOSAVE||saveWritesBlocked||lvl&&lvl.special)return;try{localStorage.removeItem('biome_resume')}catch(e){}}
 function saveResume(){if(state!=='play'||!lvl||lvl.sandbox||lvlIdx<0||TUTO_NOSAVE)return;
   try{LS.set('biome_resume',{v:1,i:lvlIdx,S:serialize(),goalT,stock,everSeen,lvlMissed,t:Date.now(),extra:resumeExtra()})}catch(e){}}
-function resumeLevel(){const R=LS.get('biome_resume',null);if(!R||!LEVELS[R.i]||!R.S){clearResume();showMenu();return}
-  initAudio();startLevel(R.i);$('brief').style.display='none';
-  try{restore(R.S)}catch(e){clearResume();say('Sauvegarde illisible : le niveau repart de zéro',true);state='play';paused=false;last=performance.now();return}
+// Même validation à l'import et sur le bouton Reprendre. Les contrôles de
+// grille de la salle bornent la décompression avant toute mutation du monde.
+function validateResume(R){
+  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&!hasOwn(x,'__proto__');
+  if(!record(R)||R.v!==1||!Number.isInteger(R.i)||!LEVELS[R.i]||!record(R.S)
+     ||(R.goalT!=null&&(!Number.isFinite(R.goalT)||R.goalT<0)))return false;
+  const S=R.S;
+  for(const bag of [R.stock,R.everSeen,R.extra])if(bag!=null&&!record(bag))return false;
+  if(R.stock&&Object.values(R.stock).some(v=>!Number.isFinite(v)))return false;
+  if(R.extra?.EVTlog!=null&&!Array.isArray(R.extra.EVTlog))return false;
+  return validateSavedTank(S)
+}
+function resumeLevel(){
+  const R=LS.get('biome_resume',null);
+  try{
+    if(!validateResume(R))throw Error('Reprise invalide');
+    initAudio();startLevel(R.i);$('brief').style.display='none';restore(R.S)
+  }catch(e){
+    state='menu';paused=true;showMenu();
+    toast('Reprise illisible. La sauvegarde est conservée.');return
+  }
   resumeApply(R.extra);goalT=R.goalT||0;stock=Object.assign({},lvl.stock,R.stock||{});everSeen=R.everSeen||{};lvlMissed=!!R.lvlMissed;prevCounts=counts();
   camFit();buildPalette();hud();state='play';paused=false;last=performance.now();
   say(`▶ Partie reprise : ${fmt(goalT)} / ${fmt(lvl.goal.t)}`,true)}
@@ -92,14 +111,14 @@ const unb64=s=>{if(s[0]!=='R')return unb64raw(s);const p=unb64raw(s.slice(1));le
 const q8=f=>{const u=new Uint8Array(f.length);for(let i=0;i<f.length;i++)u[i]=Math.round(clamp(f[i],0,1)*255);return u};
 const pick=(o,keys)=>{const r={};for(const k of keys)if(o[k]!==undefined)r[k]=o[k];return r};
 function serialize(){
-  const ci=c=>c?colonies.indexOf(c):-1,livePlants=plants.filter(p=>p.alive);
+  const live=creatures.filter(c=>!c.dead),ci=c=>c?colonies.indexOf(c):-1,livePlants=plants.filter(p=>p.alive);
   return {v:1,fmt:FMT,soil:SOIL0,T:b64(T),DUG:b64(DUG),NUT:b64(q8(NUT)),WET:b64(q8(WET)),simT,dayClock,DEV:JSON.parse(JSON.stringify(DEV)),
     plants:livePlants.map(p=>pick(p,['id','col','z','kind','base','h','maxH','e','age','maxAge','fl','hue','aph','wet','virus','taches'])),
     items:items.filter(it=>!it.dead&&!it.carried).map(it=>Object.assign(pick(it,['type','i','x','y','z','age','val','k','kind','col','sp','hatch','n','ooth','snail']),{cs:it.c?(it.c.sp.vid||it.c.sp.id):null,pi:it.p?livePlants.indexOf(it.p):-1})),
     decos:decos.map(d=>pick(d,['type','i','dz','w','seed','dir','h','moss'])),
     colonies:colonies.map(c=>({wv:c.wsp?c.wsp.vid:null,i:c.i,entr:c.entr,food:c.food,eggs:c.eggs,cells:c.cells,chamber:[...c.chamber],home:c.home,dead:c.dead,jardin:c.jardin||0})),
     journal:JOURNAL.slice(-80),links:null,
-    creatures:creatures.filter(c=>!c.dead).map(c=>Object.assign(pick(c,['x','y','z','energy','age','state','fly','home','plan','chamberStart','planIdx','stade','stT','bebe','malade','malT','ailes']),{id:c.sp.vid||c.sp.id,col:ci(c.col)}))}}
+    creatures:live.map(c=>Object.assign(familleSauvee(c,live),pick(c,['x','y','z','energy','age','state','fly','home','plan','chamberStart','planIdx','stade','stT','bebe','malade','malT','ailes']),{id:c.sp.vid||c.sp.id,col:ci(c.col)},c.envol&&c.age<2.46?{envol:c.envol}:{},isChrysalis(c)?{t:c.t}:{},c.mare&&decos.includes(c.mare)?{pond:decos.indexOf(c.mare)}:{}))}}
 function restore(S){
   genWorld(S.fmt||(curViv&&curViv.fmt)||'std',S.soil||(curViv&&curViv.soil));T.set(unb64(S.T));DUG.set(unb64(S.DUG));const n=unb64(S.NUT),w=unb64(S.WET);for(let i=0;i<N;i++){NUT[i]=n[i]/255;WET[i]=w[i]/255}
   for(let i=0;i<COLS;i++)surfCol(i);simT=S.simT||0;dayClock=S.dayClock||0;if(S.DEV)DEV=Object.assign(DEV,S.DEV);
@@ -111,10 +130,19 @@ function restore(S){
   colonies=S.colonies.map(c=>Object.assign({},c,{chamber:new Set(c.chamber),queen:null,wsp:c.wv?VSP[c.wv]:null}));
   items=S.items.map(it0=>{const it=Object.assign({},it0);if(it.cs&&spOf(it.cs))it.c=mk(spOf(it.cs),it.x,it.y);if(it.pi>=0)it.p=plants[it.pi];if(it.type==='miellat'&&!it.p)it.dead=true;delete it.cs;delete it.pi;return it}).filter(it=>!it.dead);
   creatures=[];for(const c0 of S.creatures){if(!spOf(c0.id))continue;const c=mk(spOf(c0.id),c0.x,c0.y,{energy:c0.energy,z:c0.z});
-    Object.assign(c,pick(c0,['age','fly','home','plan','chamberStart','planIdx','stade','stT','bebe','malade','malT','ailes']));if(c.stade||(baseOf(c0.id)==='puceron'&&c.fly))c.fly=false;c.state=baseOf(c0.id)==='reine'?c0.state:'idle';
+    Object.assign(c,pick(c0,['age','envol','fly','home','plan','chamberStart','planIdx','stade','stT','bebe','malade','malT','ailes']));if(c.stade||(baseOf(c0.id)==='puceron'&&c.fly))c.fly=false;c.state=baseOf(c0.id)==='reine'?c0.state:'idle';
+    // Les anciens bacs ont enregistré l'état sans son décompte.
+    if(c.sp.id==='chenille'&&c0.state==='chrysalide'){
+      c.state='chrysalide';c.fly=false;c.t=c0.t??22/RF()
+    }
+    // Le lien est local au tableau restauré. Les anciens bacs n'ont pas d'indice.
+    if(AQUA.includes(c.sp.id)){
+      const pond=c0.pond==null?mareProche(c.x,c.z)?.d:decos[c0.pond];
+      if(pond?.type==='mare'){c.mare=pond;c.k=null;c.fly=true}
+    }
     if(c0.col>=0)c.col=colonies[c0.col];if(baseOf(c0.id)==='reine'&&c.col&&c.state!=='found')c.col.queen=c;
     if(!c.fly&&baseOf(c0.id)!=='lombric')c.k=findWalk(c.x,c.y);creatures.push(c)}
-  JOURNAL=S.journal||[];soilDirty=true;
+  repriseFamille(S);JOURNAL=S.journal||[];soilDirty=true;
 }
 // crochet de test : format courant et empreinte du monde
 if(window.__sim)window.__sim.world=()=>{let h=0;for(let i=0;i<N;i++)h=(h*31+T[i])|0;return {FMT,SOIL0,COLS,ROWS,ZD,WW,WH,hash:h,surf:Array.from(SURF.slice(0,6)),decos:decos.map(d=>d.type+'@'+d.i+'/'+Math.round(d.dz||0)).join(','),plants:plants.filter(p=>p.alive).length,crs:creatures.filter(c=>!c.dead).length,noz:nozzles().length,types:[0,1,2,3,4,5,6].map(t=>{let n=0;for(let i=0;i<N;i++)if(T[i]===t)n++;return n})}};
@@ -269,7 +297,19 @@ function fmtChooser(v){const bt=(k,val,on,ic,nom,txt)=>`<button data-${k}="${val
   sh.addEventListener('pointerup',e=>{if(!s0)return;const dx=e.clientX-s0.x,dy=e.clientY-s0.y;s0=null;
     if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){const n=sheetIdx+(dx<0?1:-1);if(n>=0&&n<ROOM.list.length){sheetIdx=n;delArm=false;fillSheet();drawRoom()}}
     else if(dy>60&&sh.scrollTop<=0)closeSheet()})})();
-$('rdim').onclick=closeSheet;
+// Le tap sur la vignette ouvre la fiche au pointerup. Chromium peut alors
+// adresser son clic de compatibilité au voile qui vient d'apparaître.
+{
+ const voile=$('rdim');
+ let depart=null;
+ voile.onpointerdown=e=>{depart=e.pointerId};
+ voile.onpointercancel=()=>{depart=null};
+ voile.onclick=e=>{
+  const valide=e.detail===0||(depart!==null&&(e.pointerId==null||depart===e.pointerId));
+  depart=null;
+  if(valide)closeSheet()
+ }
+}
 // ---------- jouer dans un vivarium du bac à sable ----------
 function enterViv(v){
   hideAll();curViv=v;const sp=sandboxSpecies();
@@ -296,7 +336,7 @@ $('vnbacs').onclick=()=>{const st=$('vstrip');if(st.style.display==='flex'){st.s
 $('brestart').onclick=()=>{if(lvl&&lvl.sandbox){const now=performance.now()/1000;if(now-clearArm>4||!clearArm){clearArm=now;say('Toucher encore « Vider » pour tout effacer dans ce vivarium');return}
     clearArm=0;try{localStorage.removeItem('biome_viv_'+curViv.id)}catch(_){toast('⚠ Impossible de vider le vivarium : données conservées.');return}VIV.delete(curViv.id);enterViv(curViv);return}startLevel(lvlIdx)};
 // « Rejouer » (barre du bas et écran de fin) : la sauvegarde en cours est effacée
-for(const id of ['brestart','bretry']){const f=$(id).onclick;$(id).onclick=function(e){if(!(lvl&&lvl.sandbox))clearResume();return f.call(this,e)}}
+for(const id of ['brestart','bretry']){const f=$(id).onclick;$(id).onclick=function(e){if(TUTO_NOSAVE)return replayTutorial();if(!(lvl&&lvl.sandbox))clearResume();return f.call(this,e)}}
 // sauvegarde automatique toutes les 30 s et en quittant la page
 setInterval(()=>{if(lvl&&lvl.sandbox&&state==='play'&&curViv)try{saveCurrent()}catch(e){}},30000);
 window.addEventListener('pagehide',()=>{if(lvl&&lvl.sandbox&&curViv)try{saveCurrent()}catch(e){}});
@@ -306,16 +346,16 @@ const tcv=document.createElement('canvas');tcv.id='tcv';$('title').prepend(tcv);
 let TB=[],tRun=false,tLast=0;const TK=2.4;
 function titleBugs(){TB=[];const Wm=W/TK,Hm=H/TK;
   for(const id of ['fourmi','fourmi','fourmi','fourmi','coccinelle','cloporte','araignee','abeille','puceron','puceron','mouche','lombric']){
-    const c=mk(id,rnd(0,Wm),rnd(0,Hm),{ang:rnd(0,TAU)});c.mute=true;c.fly=id==='abeille'||id==='mouche';c.tx=rnd(0,Wm);c.ty=rnd(0,Hm);c.rest=0;TB.push(c)}
+    const c=mk(id,rnd(0,Wm),rnd(0,Hm),{ang:rnd(0,TAU)});c.titre=true;c.mute=true;c.fly=id==='abeille'||id==='mouche';c.tx=rnd(0,Wm);c.ty=rnd(0,Hm);c.rest=0;TB.push(c)}
   // les fourmis se suivent en file
-  const ants=TB.filter(c=>c.sp.id==='fourmi');for(let i=1;i<ants.length;i++){ants[i].lead=ants[i-1];ants[i].x=ants[0].x-i*4;ants[i].y=ants[0].y}}
+  const ants=TB.filter(c=>c.sp.id==='fourmi');for(let i=1;i<ants.length;i++){ants[i].lead=ants[i-1];ants[i].x=ants[0].x-i*realLen(ants[i])*1.35;ants[i].y=ants[0].y}}
 function titleLoop(t){if($('title').style.display==='none'){tRun=false;return}
   const dt=Math.min(0.05,(t-tLast)/1000||0.016);tLast=t;
   if(tcv.width!==Math.round(W*DPR)||tcv.height!==Math.round(H*DPR)){tcv.width=W*DPR;tcv.height=H*DPR;tcv.style.width=W+'px';tcv.style.height=H+'px'}
   const g=tcv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,tcv.width,tcv.height);
   const Wm=W/TK,Hm=H/TK,keep=ctx;ctx=g;
   for(const c of TB){
-    let tx=c.tx,ty=c.ty;if(c.lead){const L=c.lead,b=L.ang+Math.PI;tx=L.x+Math.cos(b)*5;ty=L.y+Math.sin(b)*5}
+    let tx=c.tx,ty=c.ty;if(c.lead){const L=c.lead,b=L.ang+Math.PI,gap=realLen(c)*1.35;tx=L.x+Math.cos(b)*gap;ty=L.y+Math.sin(b)*gap}
     const d=Math.hypot(tx-c.x,ty-c.y);
     if(!c.lead&&d<4){if(c.rest<=0&&Math.random()<0.5)c.rest=rnd(0.5,2.5);c.tx=clamp(c.x+rnd(-60,60),5,Wm-5);c.ty=clamp(c.y+rnd(-60,60),5,Hm-5)}
     let sp=(c.fly?(c.sp.fspd||c.sp.spd)*0.5:c.sp.spd*0.6);if(c.rest>0){c.rest-=dt;sp=0}if(c.lead)sp=Math.min(c.sp.spd*0.9,d*2);
@@ -323,7 +363,7 @@ function titleLoop(t){if($('title').style.display==='none'){tRun=false;return}
     c.x+=Math.cos(c.ang)*sp*dt;c.y+=Math.sin(c.ang)*sp*dt;c.v=sp;
     c.phase+=dt*c.sp.hz;c.beatT+=dt;if(c.phase>=1){c.phase-=1;c.beatT=0;c.beats++}c.age+=dt;
     moveBody(c,dt);
-    g.save();g.setTransform(DPR*TK*c.sp.sf,0,0,DPR*TK*c.sp.sf,0,0);drawCreature(c,0.85,false);g.restore()}
+    g.save();g.setTransform(DPR*TK*c.sp.sf,0,0,DPR*TK*c.sp.sf,0,0);drawCreature(c,c.sp.id==='fourmi'?1:.85,false);g.restore()}
   ctx=keep;requestAnimationFrame(titleLoop)}
 const showTitle0=showTitle;showTitle=function(){showTitle0();if(!TB.length)titleBugs();if(!tRun){tRun=true;tLast=performance.now();requestAnimationFrame(titleLoop)}};
 showTitle();

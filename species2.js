@@ -71,7 +71,7 @@ function uChenille(c,dt){
   if(p){p.e-=0.06*dt;c.energy+=1.8*dt;if(!c.path||!c.path.length){if(Math.random()<dt*0.1)goTo(c,k=>plantAtK(k,c.z)===p&&Math.random()<0.1,600)}}
   else if(!c.path||!c.path.length){c.t-=dt;if(c.t<=0){c.t=2;if(!seekPlant(c,q=>q.h>6))randomWalk(c)}}
   stepPath(c,dt);
-  if(c.energy>85&&c.age>45/RF()){c.state='chrysalide';c.t=22/RF();c.path=null;jlog('🐛','Une chenille se fige en chrysalide');say('Une chenille se transforme en chrysalide…')}
+  if(c.energy>85&&c.age>45/RF()){c.state='chrysalide';c.v=0;c.t=22/RF();c.path=null;jlog('🐛','Une chenille se fige en chrysalide');say('Une chenille se transforme en chrysalide…')}
 }
 function uPapillon(c,dt){
   c.fly=true;
@@ -93,8 +93,18 @@ function drawEgg(it,g){g=g||ctx;const x=it.x,y=it.y;
   else if(it.snail){g.fillStyle='#f4f0e6';for(let q=0;q<5;q++){g.beginPath();g.arc(x+(q%3)-1,y-((q/3)|0),0.7,0,TAU);g.fill()}}
   else{g.fillStyle='#5a4a2c';g.beginPath();g.ellipse(x,y,1.3,0.9,0.3,0,TAU);g.fill();g.fillStyle='#c8b080';g.fillRect(x+0.6,y-0.6,0.5,0.5)}}
 // chenille en chrysalide : petit cocon accroché
-function drawChrysalis(c){if(c.sp.id!=='chenille'||c.state!=='chrysalide')return false;ctx.save();zT(c.z);const g=ctx.createLinearGradient(c.x-2,0,c.x+2,0);g.addColorStop(0,'#6a8a3a');g.addColorStop(1,'#c8d070');
-  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(c.x,c.y-3,2,4,0,0,TAU);ctx.fill();ctx.fillStyle='#ffd84d';ctx.fillRect(c.x-0.4,c.y-4,0.8,0.8);ctx.restore();return true}
+function isChrysalis(c){return c.sp.id==='chenille'&&c.state==='chrysalide'}
+function fixedStage(c){return isChrysalis(c)||c.stade==='nymphe'}
+function paintCocoon(g,x,y){
+  g.save();g.translate(x,y);
+  const fill=g.createLinearGradient(-2,0,2,0);fill.addColorStop(0,'#6a8a3a');fill.addColorStop(1,'#c8d070');
+  g.fillStyle=fill;g.beginPath();g.ellipse(0,0,2,4,0,0,TAU);g.fill();
+  g.fillStyle='#ffd84d';g.fillRect(-0.4,-1,0.8,0.8);g.restore()
+}
+function drawChrysalis(c){
+  if(!isChrysalis(c))return false;
+  ctx.save();zT(c.z);paintCocoon(ctx,c.x,c.y-3);ctx.restore();return true
+}
 // intérêts (guidage à la main)
 Object.assign(INTEREST,{
   phasme:{r:24,txt:'une plante à brouter',f:c=>plants.find(p=>p.alive&&p.h>8&&Math.hypot(p.col*CS-c.x,p.z-c.z)<24)},

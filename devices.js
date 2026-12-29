@@ -64,27 +64,8 @@ function drawGaugeCached(g,cx,cy,r,tC,hum){const key=tC.toFixed(1)+'|'+Math.roun
   g.drawImage(GC.cv,cx-r,cy-r,r*2,r*2)}
 function drawGauge(g,cx,cy,r,tC,hum){
   g.save();
-  const bz=g.createLinearGradient(cx-r,cy-r,cx+r,cy+r);bz.addColorStop(0,'#e8ecf0');bz.addColorStop(0.45,'#7c848e');bz.addColorStop(0.55,'#5b636d');bz.addColorStop(1,'#cfd5dc');
-  g.fillStyle=bz;g.beginPath();g.arc(cx,cy,r,0,TAU);g.fill();
-  const fc=g.createRadialGradient(cx-r*0.3,cy-r*0.3,r*0.1,cx,cy,r*0.86);fc.addColorStop(0,'#fbf8ef');fc.addColorStop(1,'#d9d3c3');g.fillStyle=fc;g.beginPath();g.arc(cx,cy,r*0.84,0,TAU);g.fill();
-  // échelles : température à gauche (10→40 °C), humidité à droite (0→100 %)
-  const A0=Math.PI*0.62,A1=Math.PI*1.38,B0=Math.PI*1.62,B1=Math.PI*2.38;
-  const tg=g.createLinearGradient(cx-r,cy+r,cx-r,cy-r);tg.addColorStop(0,'#3a7bd5');tg.addColorStop(0.5,'#4caf50');tg.addColorStop(1,'#e53935');
-  g.lineWidth=r*0.12;g.strokeStyle=tg;g.beginPath();g.arc(cx,cy,r*0.68,A0,A1);g.stroke();
-  const hg=g.createLinearGradient(cx+r,cy+r,cx+r,cy-r);hg.addColorStop(0,'#e0a040');hg.addColorStop(0.5,'#4caf50');hg.addColorStop(1,'#1e88e5');
-  g.strokeStyle=hg;g.beginPath();g.arc(cx,cy,r*0.68,B1,B0,true);g.stroke();
-  g.strokeStyle='#333';g.lineWidth=r*0.03;
-  for(let q=0;q<=6;q++){for(const [a0,a1] of [[A0,A1],[B0,B1]]){const a=a0+(a1-a0)*q/6;g.beginPath();g.moveTo(cx+Math.cos(a)*r*0.58,cy+Math.sin(a)*r*0.58);g.lineTo(cx+Math.cos(a)*r*0.76,cy+Math.sin(a)*r*0.76);g.stroke()}}
-  g.fillStyle='#555';g.font=`700 ${r*0.17}px -apple-system,Roboto,sans-serif`;g.textAlign='center';g.textBaseline='middle';
-  g.fillText('°C',cx-r*0.36,cy-r*0.3);g.fillText('%HR',cx+r*0.34,cy-r*0.3);
-  // fenêtre de lecture numérique en bas du cadran
-  g.fillStyle='#1b2a22';g.beginPath();g.roundRect?g.roundRect(cx-r*0.52,cy+r*0.3,r*1.04,r*0.3,r*0.06):g.rect(cx-r*0.52,cy+r*0.3,r*1.04,r*0.3);g.fill();
-  g.font=`700 ${r*0.16}px ui-monospace,monospace`;g.fillStyle='#ff8a80';g.fillText(tC.toFixed(1)+'°',cx-r*0.24,cy+r*0.455);g.fillStyle='#82c4ff';g.fillText(Math.round(hum*100)+'%',cx+r*0.23,cy+r*0.455);
-  const needle=(a,col)=>{g.strokeStyle=col;g.lineWidth=r*0.06;g.lineCap='round';g.beginPath();g.moveTo(cx-Math.cos(a)*r*0.12,cy-Math.sin(a)*r*0.12);g.lineTo(cx+Math.cos(a)*r*0.64,cy+Math.sin(a)*r*0.64);g.stroke()};
-  // plus il fait chaud / humide, plus l'aiguille monte
-  needle(A0+(A1-A0)*clamp((tC-10)/30,0,1),'#c62828');needle(B1-(B1-B0)*clamp(hum,0,1),'#1565c0');
-  g.fillStyle='#222';g.beginPath();g.arc(cx,cy,r*0.09,0,TAU);g.fill();
-  g.globalAlpha=0.35;g.fillStyle='#fff';g.beginPath();g.ellipse(cx-r*0.25,cy-r*0.45,r*0.45,r*0.18,-0.5,0,TAU);g.fill();
+  g.translate(cx,cy);g.scale(r/160,r/160);
+  dessinCadran(g,tC,hum*100);
   g.restore();
 }
 const SPD=0.32;const TH={x:WW-26,y:26,r:20};// même place en coupe et en 3/4
@@ -272,7 +253,7 @@ function drawEnsFront(){
 // ----- historique pour le thermo-hygromètre -----
 const HIST={t:[],h:[],acc:0};
 function devTick(dt){HIST.acc+=dt;if(HIST.acc>=2){HIST.acc=0;HIST.t.push(temp());HIST.h.push(surfWet());if(HIST.t.length>90){HIST.t.shift();HIST.h.shift()}}}
-function gaugeSVG(){const c=document.createElement('canvas');c.width=360;c.height=360;const g=c.getContext('2d');drawGauge(g,180,180,170,temp(),surfWet());return `<img src="${c.toDataURL()}" style="width:150px;height:150px;display:block;margin:6px auto">`}
+function gaugeSVG(){const c=document.createElement('canvas');c.width=360;c.height=360;const g=c.getContext('2d');drawGauge(g,180,180,170,temp(),surfWet());return `<img alt="Air en degrés et humidité de surface en pourcentage" src="${c.toDataURL()}" style="width:min(260px,60vw,37vh);height:auto;display:block;margin:6px auto">`}
 function histSVG(){const n=HIST.t.length;if(n<2)return '<p class="dim">Historique : quelques secondes de patience…</p>';
   const W2=300,H2=70,px=i=>i/(n-1)*W2,pt=v=>H2-clamp((v-15)/20,0,1)*H2,ph=v=>H2-clamp(v,0,1)*H2;
   const lt=HIST.t.map((v,i)=>`${px(i).toFixed(1)},${pt(v).toFixed(1)}`).join(' '),lh=HIST.h.map((v,i)=>`${px(i).toFixed(1)},${ph(v).toFixed(1)}`).join(' ');

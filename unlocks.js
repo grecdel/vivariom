@@ -78,7 +78,7 @@ const ACH_LIST=[
  {k:'camp',ic:'🏆',nom:'Campagne terminée',txt:"Tous les niveaux réussis."},
 ];
 let ACH=(()=>{try{return JSON.parse(localStorage.getItem('biome_ach')||'{}')}catch(e){return {}}})();
-function ach(k){if(ACH[k])return;const a=ACH_LIST.find(a=>a.k===k);if(!a)return;ACH[k]=Date.now();try{localStorage.setItem('biome_ach',JSON.stringify(ACH))}catch(e){}
+function ach(k){if(TUTO_NOSAVE||ACH[k])return;const a=ACH_LIST.find(a=>a.k===k);if(!a)return;ACH[k]=Date.now();try{localStorage.setItem('biome_ach',JSON.stringify(ACH))}catch(e){}
   jlog('🏆','Succès : '+a.nom);toast(`${a.ic} Succès débloqué : <b>${a.nom}</b><br><small>${a.txt}</small>`)}
 function toast(html){const t=document.getElementById('toast');if(!t)return;t.innerHTML=html;t.classList.remove('show');void t.offsetWidth;t.classList.add('show')}
 let achT=0,prevCounts={};

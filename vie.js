@@ -113,7 +113,9 @@ function dessinPlus(c,g){// en coordonnées du monde (vue de côté et 3/4)
   if(c.sp.id==='grillon'&&c.chante&&!isDay()){g.save();g.strokeStyle='#ffe9a0';g.lineWidth=0.25;g.globalAlpha=0.35+0.35*Math.abs(Math.sin(simT*9));for(const r of [3,5]){g.beginPath();g.arc(c.x,c.y-3,r,-2.4,-0.7);g.stroke()}g.restore()}
   if(c.frappe>0&&c.fx!=null){const k=Math.sin(Math.max(0,c.frappe)/0.45*Math.PI),mx=c.x+(c.fx-c.x)*0.5,my=Math.min(c.y,c.fy)-4;g.save();g.strokeStyle=c.cLine||'#9c6';g.lineWidth=0.9;g.globalAlpha=k;g.lineCap='round';
     for(const s of [-0.8,0.8]){g.beginPath();g.moveTo(c.x,c.y-2+s);g.lineTo(mx,my+s);g.lineTo(c.x+(c.fx-c.x)*k,c.y+(c.fy-c.y)*k+s);g.stroke()}g.restore()}}
-function dessinStade(c,g,x,y,u){// larve ou nymphe ; u = taille d'un mm à l'échelle de ce dessin
+function dessinStade(c,g,x,y,u){
+  // Même rapport à la taille de base en coupe, trois-quarts et dessus.
+  u*=c.sp.vsize||1;
   const co=c.sp.id==='coccinelle';g.save();
   if(c.stade==='larve'){const L=(co?6:5)*u,ww=(co?2:1.6)*u,a=Math.cos(c.ang)>=0?0:Math.PI,wig=Math.sin(simT*6+c.phase*9)*0.15;g.translate(x,y);g.rotate(a+wig);
     g.fillStyle=co?'#2c3440':'#efe6cf';g.strokeStyle=co?'#11151b':'#b8ab88';g.lineWidth=0.25*u;g.beginPath();g.ellipse(0,0,L/2,ww/2,0,0,TAU);g.fill();g.stroke();
@@ -132,6 +134,9 @@ function dessinStade(c,g,x,y,u){// larve ou nymphe ; u = taille d'un mm à l'éc
 // vue du dessus et vignettes : coordonnées locales (segments à l'échelle de l'espèce)
 {const dcr=drawCreature;drawCreature=function(c,alpha,gray,preview){if(gray||preview){dcr(c,alpha,gray,preview);return}
   const h=c.segs[0],e=ech(c);
+  if(isChrysalis(c)){
+    ctx.save();ctx.scale(1/c.sp.sf,1/c.sp.sf);paintCocoon(ctx,c.x,c.y);ctx.restore();return
+  }
   if(c.stade&&h){dessinStade(c,ctx,h.x,h.y,1/c.sp.sf);return}
   const old=c.vieux&&FILTRE;if(old){ctx.save();ctx.filter='saturate(0.35) brightness(0.88)'}
   if(e<1&&h){ctx.save();ctx.translate(h.x,h.y);ctx.scale(e,e);ctx.translate(-h.x,-h.y);dcr(c,alpha,gray,preview);ctx.restore()}else dcr(c,alpha,gray,preview);

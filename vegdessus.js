@@ -6,7 +6,7 @@ function ombrePlante(g,x,y,r){g.save();g.fillStyle='rgba(0,0,0,0.28)';g.beginPat
 function teinte(p,k,dry){return dry?45+(VD(p,k)-0.5)*10:p.hue!=null?p.hue+(VD(p,k)-0.5)*22:105+(VD(p,k)-0.5)*22}
 function fleurDessus(g,x,y,R,f,p){if(!f||!f.open)return;const glow=(f.nectar||0)/3;g.save();g.globalCompositeOperation='lighter';g.globalAlpha=0.18+glow*0.3;const spr=glowSprite(330);g.drawImage(spr,x-R*2.2,y-R*2.2,R*4.4,R*4.4);g.restore();
   const ph=hsl(f.poll?48:(330+rh(p,5)*30)%360,75,62),pl=hsl(f.poll?48:330,80,78);
-  for(let q=0;q<5;q++){const a=q/5*TAU+rh(p,6)*TAU;g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(R*0.35,-R*0.55,R*1.05,-R*0.45,R*1.05,0);g.bezierCurveTo(R*1.05,R*0.45,R*0.35,R*0.55,0,0);
+  for(let q=0;q<5;q++){const a=q/5*TAU+simT*.15+rh(p,6);g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(R*0.35,-R*0.55,R*1.05,-R*0.45,R*1.05,0);g.bezierCurveTo(R*1.05,R*0.45,R*0.35,R*0.55,0,0);
     g.fillStyle=ph;g.globalAlpha=0.9;g.fill();g.globalAlpha=1;g.strokeStyle=pl;g.lineWidth=0.35;g.stroke();g.restore()}
   g.fillStyle=hsl(48,100,58+glow*20);g.beginPath();g.arc(x,y,R*0.28,0,TAU);g.fill();g.fillStyle=hsl(30,80,35);for(let q=0;q<6;q++){const a=q*1.05;g.fillRect(x+Math.cos(a)*R*0.15-0.2,y+Math.sin(a)*R*0.15-0.2,0.4,0.4)}}
 // fronde de fougère : rachis courbe et folioles alternées
@@ -22,7 +22,11 @@ drawPlantTop=function(g,p){if(typeof VEG!=='undefined'&&VEG!=='organique'){drawP
   if(k==='fleur'){const S=6+p.h*0.3,n=Math.min(12,3+Math.floor(p.h/7));ombrePlante(g,x,y,S);
     for(let q=0;q<n;q++){const t=q/n,a=q*2.39996+p.id+sw,L=S*(1-t*0.55)*(0.85+VD(p,q)*0.3)*(dry?0.8:1);
       feuille(x,y,a,L,L*(0.36+VD(p,q+20)*0.14),hsl(teinte(p,q,dry),52,15+vig*12+VD(p,q+40)*6+t*6,0.93),hsl(teinte(p,q,dry)+10,60,36+vig*16),true)}
-    g.fillStyle=hsl(teinte(p,0,dry),50,30);g.beginPath();g.arc(x,y,0.9,0,TAU);g.fill();if(p.h>=p.maxH&&p.fl)fleurDessus(g,x,y,5,p.fl,p)}
+    g.fillStyle=hsl(teinte(p,0,dry),50,30);g.beginPath();g.arc(x,y,0.9,0,TAU);g.fill();if(p.h>=p.maxH&&p.fl){
+      // Même extrémité de tige qu’en coupe. La profondeur de la plante reste fixe.
+      const [fx]=tigeXY(p,x,0,(p.h-1)*CS,Math.sin(simT*1.3+p.col)*3,1);
+      fleurDessus(g,fx,y,5,p.fl,p)
+    }}
   else if(k==='fougere'){const S=8+p.h*0.35,n=7;ombrePlante(g,x,y,S*0.8);for(let q=0;q<n;q++){const a=q/n*TAU+p.id+sw;fronde(x,y,a,S*(0.75+VD(p,q)*0.3),dry?45:120+(VD(p,q+9)-0.5)*14,vig,(VD(p,q+3)-0.5)*0.8)}
     g.fillStyle=hsl(30,35,22);g.beginPath();g.arc(x,y,1.2,0,TAU);g.fill()}
   else if(k==='gramin'){const S=7+p.h*0.28,n=14;ombrePlante(g,x,y,S*0.6);ctx.lineCap='round';

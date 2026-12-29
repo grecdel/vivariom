@@ -64,6 +64,7 @@ function soieTick(dt){
       // pas plus de petits que de place (même limite que la reproduction)
       const place=Math.max(1,6-creatures.filter(o=>!o.dead&&o.sp.id==='araignee').length);s.n=Math.min(s.n,place);
       for(let q=0;q<s.n;q++){const b=born(s.sp,s.x+rnd(-3,3),s.y,{energy:55,z:s.z});
+        if(s.kind==='carry'&&estLoup(s.owner)&&!s.owner.dead&&!s.owner.bebe)portees.set(b,{mere:s.owner,rang:q});
         if(isWebSpider(b)){b.home=clamp(s.x+rnd(-140,140),20,WW-20);b.y=Math.min(b.y,surfY(Math.floor(b.x/CS))-8)}
         else{b.k=findWalk(b.x,Math.min(b.y,surfY(Math.floor(b.x/CS))-2));const [x2,y2]=cxy(b.k);b.x=x2;b.y=y2}}
       jlog('🕷',`Éclosion : ${s.n} petites araignées`)}}
@@ -90,6 +91,10 @@ function drawSoie(){const lw=Math.max(0.18,0.55/camZ);
     for(let q=0;q<9;q++){const a=Math.PI+q/8*Math.PI;ctx.moveTo(n.x,n.ys);ctx.lineTo(n.x+Math.cos(a)*7,n.ys+Math.sin(a)*2.2)}
     for(const sd of [-1,1]){ctx.moveTo(n.x+sd*CS*0.45,n.ys);ctx.lineTo(n.x+sd*CS*0.45,n.yb)}ctx.stroke();ctx.restore()}
   for(const s of sacs){if(s.world!==T||s.done)continue;ctx.save();zT(s.z);const R=s.kind==='carry'?1.6:2.3,w=0.5+0.5*Math.sin(s.t*0.8);
+    if(s.kind==='carry'&&estLoup(s.owner)&&!s.owner.dead&&ANAT&&NAT()){
+      const b=s.owner,u=realLen(b)*ech(b)/10,m=Math.cos(b.ang)>=0?1:-1;
+      ctx.translate(b.x-m*(5.35*u+R)-s.x,b.y+CS*.5-2.55*u-s.y)
+    }
     if(s.kind==='web'){const o=orbOf(s.owner);if(o){ctx.strokeStyle='#e8eef6';ctx.lineWidth=lw;ctx.globalAlpha=0.5;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(o.x,o.y);ctx.stroke()}}
     ctx.globalAlpha=0.95;ctx.fillStyle='#efe6cf';ctx.strokeStyle='#fffaf0';ctx.lineWidth=lw;ctx.beginPath();ctx.ellipse(s.x,s.y,R,R*1.15,0,0,TAU);ctx.fill();ctx.stroke();
     // œufs devinés à travers la soie quand l'éclosion approche

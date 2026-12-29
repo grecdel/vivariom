@@ -9,12 +9,18 @@ function update(dt){
   for(const p of plants)if(p.alive)updPlant(p,dt);
   plants=plants.filter(p=>p.alive);
   for(const col of colonies)updColony(col,dt);
+  rencontresTick(dt);
   for(const c of creatures){
     if(c.dead)continue;c.age+=dt;
     c.energy-=c.sp.decay*dt*metabF()*((c.sp.id==='cloporte'||c.sp.id==='scolopendre')&&shelterAt(c)?0.5:1);
     if(c.energy<=0||c.age>c.sp.age*(0.85+((c.phase*7)%0.3))){die(c);continue}
-    CURC=c;if(c.state==='caught')updCaught(c,dt);else if(!(c.lure&&lureStep(c,dt)))UPD[c.sp.beh||c.sp.id](c,dt);CURC=null;
-    if(c.dead)continue;postZ(c,dt);
+    CURC=c;
+    if(!rencontres.has(c)&&!(lvl.sandbox&&c.sp.id==='fourmi'&&couvain(c,dt))){
+      if(c.state==='caught')updCaught(c,dt);
+      else if(fixedStage(c)||!(c.lure&&lureStep(c,dt)))UPD[c.sp.beh||c.sp.id](c,dt)
+    }
+    CURC=null;
+    if(c.dead)continue;if(!rencontres.has(c))postZ(c,dt);
     moveBody(c,dt);webCheck(c);
     c.phase+=dt*c.sp.hz*(c.state==='hunt'||c.state==='caught'?1.9:1);c.beatT+=dt;
     if(c.phase>=1){c.phase-=1;c.beatT=0;c.beats++}
@@ -120,6 +126,13 @@ function drawPlant(p){if(p.kind&&p.kind!=='fleur'){drawPlantKind(p);return}
     else{ctx.strokeStyle=hsl(hue,60,50);ctx.lineWidth=0.6;ctx.beginPath();ctx.arc(fx,fy,2,0,TAU);ctx.stroke()}}
   ctx.globalAlpha=1;
 }
+// Repère des mandibules en mm. L'appelant a déjà appliqué la projection du bac.
+function drawCargo(g,c){
+  if(!c.load)return;
+  const h=c.segs[0],F=c.sp.sf;
+  g.fillStyle=c.load.type==='grain'?(c.load.t===1?'#8a6a3a':'#d8b060'):'#ffb43a';
+  g.fillRect(h.x*F+Math.cos(h.a)*5-1.5,h.y*F+Math.sin(h.a)*5-1.5,3,3)
+}
 function drawItems(){
   for(const it of items.slice().sort((a,b)=>(b.z||0)-(a.z||0))){if(it.carried)continue;ctx.save();zT(it.z);
     if(it.type==='graine'){ctx.strokeStyle='#ffd27a';ctx.fillStyle='#3a2a08';ctx.lineWidth=0.4;ctx.beginPath();ctx.ellipse(it.x,it.y,1.4,0.9,0.4,0,TAU);ctx.fill();ctx.stroke()}
@@ -131,7 +144,7 @@ function drawItems(){
 }
 function drawColonies(){
   for(const col of colonies){if(col.dead)continue;
-    ctx.fillStyle='#f4efe0';for(const e of col.eggs){const [x,y]=cxy(e.k);ctx.globalAlpha=0.9;ctx.beginPath();ctx.ellipse(x,y+0.4,0.9,0.6,0,0,TAU);ctx.fill()}
+    ctx.fillStyle='#f4efe0';for(const e of col.eggs){if(porteOeuf(e))continue;const [x,y]=cxy(e.k);ctx.globalAlpha=0.9;ctx.beginPath();ctx.ellipse(x,y+0.4,0.9,0.6,0,0,TAU);ctx.fill()}
     const ch=[...col.chamber];ctx.fillStyle='#ffb43a';ctx.globalAlpha=0.85;for(let q=0;q<Math.min(Math.floor(col.food),24);q++){const k=ch[q%Math.max(1,ch.length)];if(k==null)break;const [x,y]=cxy(k);ctx.fillRect(x-CS/2+0.3+(q>>2)%3*0.8,y+CS/2-0.9-((q>>4)*0.8),0.6,1.3)}
     ctx.globalAlpha=1;
   }
@@ -165,13 +178,14 @@ function draw(){
   drawStrands();drawItems();
   ctx.save();const ws=waves;waves=[];for(const w of ws){waves=[w];ctx.save();zT(w.z);drawWaves();ctx.restore()}waves=ws;ctx.restore();
   const order={lombric:0,cloporte:1,fourmi:2,reine:3,scolopendre:4,puceron:5,coccinelle:6,araignee:7,abeille:8,mouche:9};
-  for(const c of creatures.slice().sort((a,b)=>back(a,b)||order[a.sp.id]-order[b.sp.id])){if(drawChrysalis(c))continue;ctx.save();zT(c.z);if(c.sp.id==='reine'){/* halo doré : la reine se repère parmi les ouvrières */const R=(9+2*Math.sin(simT*2.2))*Math.max(1,3/camZ);ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=0.6;ctx.drawImage(glowSprite(48),c.x-R,c.y-R,R*2,R*2);ctx.restore()}if(realLen(c)*camZ<4.5)drawTiny(c);else drawProfile(c,1,false);if(c.load){const F=c.sp.sf,h=c.segs[0];ctx.fillStyle=c.load.type==='grain'?(c.load.t===1?'#8a6a3a':'#d8b060'):'#ffb43a';ctx.fillRect(h.x*F+Math.cos(h.a)*5-1.5,h.y*F+Math.sin(h.a)*5-1.5,3,3)}ctx.restore()}
+  for(const c of creatures.slice().sort((a,b)=>back(a,b)||order[a.sp.id]-order[b.sp.id])){if(surMere(c)||drawChrysalis(c))continue;ctx.save();zT(c.z);if(c.sp.id==='reine'){/* halo doré : la reine se repère parmi les ouvrières */const R=(9+2*Math.sin(simT*2.2))*Math.max(1,3/camZ);ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=0.6;ctx.drawImage(glowSprite(48),c.x-R,c.y-R,R*2,R*2);ctx.restore()}if(realLen(c)*camZ<4.5)drawTiny(c);else drawProfile(c,1,false);drawCargo(ctx,c);feuilleAtta(ctx,c,false);oeufPorte(ctx,c,false);ctx.restore()}
+  for(const c of creatures)if(surMere(c)){ctx.save();zT(c.z);dessinerPetit(c,false);ctx.restore()}
   if(showLinks)drawLinks();
   drawSel();
   for(const r of rings){const a=1-r.t/0.6;ctx.save();zT(r.z);ctx.globalAlpha=a;ctx.strokeStyle=r.col;ctx.lineWidth=1/camZ;ctx.beginPath();ctx.arc(r.x,r.y,r.r*(0.6+0.4*r.t/0.6),0,TAU);ctx.stroke();ctx.restore()}
   ctx.globalAlpha=1;
   drawFrameSide();
-  if(saveCam){[camZ,camX,camY]=saveCam;drawEnsFront()}
+  if(saveCam){[camZ,camX,camY]=saveCam;drawEnsFront();loupeBac()}
 }
 
 // ================= INTERFACE =================
@@ -206,21 +220,21 @@ function catItems(c){if(c==='betes'){const b=lvl.sp.filter(id=>id!=='plante');re
   return Object.keys(DECOS).filter(k=>has(k))}
 const allItems=()=>[...catItems('betes'),...catItems('jardin'),...catItems('decor')];
 function nameOf(id){const t=TOOLS[id];if(VSP[id])return SHORT[id]||VSP[id].vnom.split(' ')[0];if(String(id).startsWith('plante:'))return PLANTS[kindOf(id)].nom.split(' ')[0];return SPI[id]?FICHES[id].nom.split(' ')[0]:t?t.nom:id}
-function chipHTML(id){const isSp=!!(SPI[id]||VSP[id]),ic=String(id).startsWith('plante:')?PLANTS[kindOf(id)].ic:TOOLS[id]&&TOOLS[id].ic;return `<button class="chip ${VSP[id]?'var':''}" data-id="${id}">${isSp?'<canvas></canvas>':`<span class="big">${ic}</span>`}<span class="nm">${nameOf(id)}</span><span class="st"></span></button>`}
+function chipHTML(id){const isSp=!!(SPI[id]||VSP[id]),ic=String(id).startsWith('plante:')?PLANTS[kindOf(id)].ic:TOOLS[id]&&TOOLS[id].ic;return `<button class="chip ${VSP[id]?'var':''}" data-id="${id}">${isSp?'<canvas></canvas>':`<span class="big">${id==='pluie'?pictoBac('mist'):ic}</span>`}<span class="nm">${nameOf(id)}</span><span class="st"></span></button>`}
 function wireChips(root){root.querySelectorAll('.chip[data-id]').forEach(b=>{const id=b.dataset.id;const cv2=b.querySelector('canvas');if(cv2)previewSp(spOf(id),cv2);b.onclick=()=>pickTool(id,!!b.closest('#drawer'))})}
 function pickTool(id,fromDrawer){
   if(tool===id&&fromDrawer){closeDrawer();renderBar();return}
-  if(tool===id){tool=null;closeDrawer();renderBar();say('Main libre : touche une bête pour la sélectionner, puis un endroit pour la guider');return}
+  if(tool===id){tool=null;closeDrawer();renderBar();say('Main libre : touche une bête pour observer son activité');return}
   tool=id;selC=null;recent=[id,...recent.filter(r=>r!==id)].slice(0,3);closeDrawer();renderBar();
   say(id==='sol:creuser'?'Retirer : touche le sol pour enlever une couche':baseOf(id)==='sol'?`${nameOf(id)} : touche le sol pour ajouter une couche — ${{humus:'très riche, garde l\'eau',terre:'riche et solide',sable:'pauvre, sèche vite, facile à creuser',argile:'garde l\'eau, très dure à creuser',gravier:'laisse filer l\'eau, rien n\'y pousse'}[id.split(':')[1]]}`:id==='pluie'?'Brume : touche près d\'une buse pour brumiser':baseOf(id)==='plante'?`${PLANTS[kindOf(id)].ic} ${PLANTS[kindOf(id)].nom} : touche le sol — ${PLANTS[kindOf(id)].txt}`:VSP[id]?`${VSP[id].vnom} (${VSP[id].vla}) : ${VSP[id].vtrait||''}`:`${nameOf(id)} : touche le vivarium pour poser`)}
 function renderBar(){
-  let h=`<button class="chip hand ${tool?'':'on'}" data-hand><span class="big">✋</span><span class="nm">Main</span></button>`;
+  let h=`<button class="chip hand ${tool?'':'on'}" data-hand><span class="big">${pictoBac('hand')}</span><span class="nm">Main</span></button>`;
   for(const id of recent)h+=chipHTML(id);
   for(let i=recent.length;i<3;i++)h+=`<span class="chip ghostc"></span>`;
   h+='<span class="sep"></span>';
-  for(const [c,C] of Object.entries(CATS)){const n=catItems(c).length;if(!n)continue;h+=`<button class="cat ${drawer===c?'open':''}" data-cat="${c}"><span class="big">${C.ic}</span><span class="nm">${C.nom} ${drawer===c?'▾':'▴'}</span><span class="cnt">${n}</span></button>`}
+  for(const [c,C] of Object.entries(CATS)){const n=catItems(c).length;if(!n)continue;h+=`<button class="cat ${drawer===c?'open':''}" data-cat="${c}"><span class="big">${c==='jardin'?pictoBac('plant'):C.ic}</span><span class="nm">${C.nom} ${drawer===c?'▾':'▴'}</span><span class="cnt">${n}</span></button>`}
   pal.innerHTML=h;wireChips(pal);
-  pal.querySelector('[data-hand]').onclick=()=>{tool=null;closeDrawer();renderBar();say('Main libre : touche une bête pour la sélectionner, puis un endroit pour la guider')};
+  pal.querySelector('[data-hand]').onclick=()=>{tool=null;closeDrawer();renderBar();say('Main libre : touche une bête pour observer son activité')};
   pal.querySelectorAll('.cat').forEach(b=>b.onclick=()=>{drawer===b.dataset.cat?closeDrawer():openDrawer(b.dataset.cat);renderBar()});
   refreshPalette()}
 function openDrawer(c){drawer=c;const d=document.getElementById('drawer');
@@ -339,6 +353,13 @@ window.__sim={DBG,dbgk(id){return creatures.filter(c=>!c.dead&&c.sp.id===id).map
 
 // ----- sélecteur de vue : Coupe / 3/4 / Dessus -----
 const vsw=document.getElementById('viewsw');let vswLast='';
+for(const el of vsw.children){
+ const label=el.textContent.slice(2);
+ el.setAttribute('aria-label',label);el.innerHTML=pictoBac(el.dataset.v)+label
+}
+for(const [id,mark,label] of [['zens','fit','Vue d’ensemble'],['vnjournal','book','Journal']]){
+ const el=document.getElementById(id);el.innerHTML=pictoBac(mark);el.setAttribute('aria-label',label)
+}
 function curView(){return view==='top'||view==='anim'&&anim&&anim.dir>0?'top':view==='ens'?'ens':'side'}
 function syncViewSw(){const v=curView();if(v===vswLast)return;vswLast=v;vsw.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 function bareSide(){vsT=0;if(view==='top'||view==='anim'){anim=null;view='side'}if(view==='ens'){view='side';ensE=0;ensDir=0}document.getElementById('bback').style.display='none';camFit()}

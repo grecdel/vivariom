@@ -18,7 +18,7 @@ const ctrlOn=()=>CTRL!=='aucun'&&state==='play';
 const ctrlWide=()=>window.innerWidth>=1000&&!LAND;
 let ctrlOpen=false,ctrlBusy=0;
 (()=>{const p=document.createElement('div');p.id='ctrl';document.body.appendChild(p);
-  const b=document.createElement('button');b.id='ctrlbtn';b.textContent='🎛 Matériel';document.body.appendChild(b);b.onclick=()=>{ctrlOpen=!ctrlOpen;ctrlDraw()};
+  const b=document.createElement('button');b.id='ctrlbtn';b.innerHTML=pictoBac('tools')+' Matériel';document.body.appendChild(b);b.onclick=()=>{ctrlOpen=!ctrlOpen;ctrlDraw()};
   const r=document.createElement('div');r.id='ctrlbar';document.body.appendChild(r);
   p.addEventListener('pointerdown',()=>{ctrlBusy=performance.now()+1e5});addEventListener('pointerup',()=>{if(ctrlBusy)ctrlBusy=performance.now()+400})})();
 function ctrlSection(id){const [ic,nom]=CTRL_NOM[id];
@@ -36,7 +36,7 @@ function ctrlDraw(){const p=$('ctrl'),b=$('ctrlbtn'),r=$('ctrlbar');if(!p)return
     p.innerHTML=`<div class="chead"><b>🎛 Matériel</b><span class="dim">${isDay()?'☀ jour':'☾ nuit'} · métabolisme ×${fr1(metabF())}</span>${ctrlWide()?'':'<button class="cx">✕</button>'}</div>`+CTRL_IDS.map(ctrlSection).join('');
     for(const s of p.querySelectorAll('.cs'))wireDev(s,s.dataset.id,ctrlDraw,ctrlDraw);
     const x=p.querySelector('.cx');if(x)x.onclick=()=>{ctrlOpen=false;ctrlDraw()}}
-  if(bar){r.innerHTML=CTRL_IDS.map(id=>`<button data-id="${id}" class="${devLocked(id)?'lock':''}" title="${CTRL_NOM[id][1]}"><span class="ci">${CTRL_NOM[id][0]}</span><span class="cs2">${id==='thermo'&&!devLocked(id)?fr1(temp())+'°':ctrlEtat(id).replace('auto · ','⏱ ')}</span></button>`).join('');
+  if(bar){r.innerHTML=CTRL_IDS.map(id=>`<button data-id="${id}" class="${devLocked(id)?'lock':''}" title="${CTRL_NOM[id][1]}"><span class="ci">${id==='mist'?pictoBac('mist'):CTRL_NOM[id][0]}</span><span class="cs2">${id==='thermo'&&!devLocked(id)?fr1(temp())+'°':ctrlEtat(id).replace('auto · ','⏱ ')}</span></button>`).join('');
     r.querySelectorAll('button').forEach(bt=>bt.onclick=()=>openDev(bt.dataset.id))}}
 // mise à jour de l'état chaque seconde (sauf pendant qu'on manipule un réglage)
 setInterval(()=>{if(CTRL==='aucun')return;if(performance.now()<ctrlBusy){const p=$('ctrl');if(p)for(const s of p.querySelectorAll('.cs'))s.querySelector('.cst').textContent=ctrlEtat(s.dataset.id);return}ctrlDraw()},1000);

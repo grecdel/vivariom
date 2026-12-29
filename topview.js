@@ -25,6 +25,7 @@ function topVisible(c){
 }
 // où se trouve la bête dans la profondeur du terrarium
 function topTarget(c){
+  if(fixedStage(c))return [c.x,tZ(c.z)];
   if(c.seed==null)c.seed=Math.random()*TAU;
   const p=c.k!=null&&!c.fly?plantAtK(c.k,c.z):null;let ox=0,oz=0;
   if(p){const L=(6+p.h*0.3)*0.55;ox=Math.cos(c.seed)*L;oz=Math.sin(c.seed)*L}
@@ -36,13 +37,18 @@ function updProxies(dt){
     if(!topVisible(c))continue;
     const [tx,tz]=topTarget(c);
     let p=prox.get(c);
-    if(!p){p=mk(c.sp,tx,-tz,{ang:rnd(0,TAU)});p.mute=true;p.hue=c.hue;colors(p);prox.set(c,p);
+    if(!p){p=mk(c.sp,tx,-tz,{ang:rnd(0,TAU)});if(c.mare)p.ang=Math.cos(c.ang)<0?Math.PI:0;
+      p.mute=true;p.hue=c.hue;colors(p);prox.set(c,p);sourceDos.set(p,c);
       for(const l of p.legs){const r=restPos(p,l);l.fx=r[2];l.fy=r[3]}}
     // position identique à la vraie bête : seule l'orientation est déduite du déplacement
     const dx=tx-p.x,dy=-tz-p.y,d=Math.hypot(dx,dy);
-    if(d>0.05){p.ang+=clamp(angDiff(p.ang,Math.atan2(dy,dx)),-9*dt,9*dt);p.v=d/Math.max(dt,1e-3)}else{p.v*=0.5;if(c.state==='sip'||c.state==='caught')p.ang+=Math.sin(c.age*20)*0.05}
+    if(c.mare&&Math.abs(dx)<.05){
+      const dir=Math.cos(c.ang)<0?Math.PI:0;
+      p.ang+=clamp(angDiff(p.ang,dir),-9*dt,9*dt);p.v=c.v
+    }else if(d>0.05){p.ang+=clamp(angDiff(p.ang,Math.atan2(dy,dx)),-9*dt,9*dt);p.v=d/Math.max(dt,1e-3)}else{p.v*=0.5;if(c.state==='sip'||c.state==='caught')p.ang+=Math.sin(c.age*20)*0.05}
+    if(duo(c)){p.ang=c.ang;p.v=c.v}
     p.x=tx;p.y=-tz;
-    p.fly=c.fly;p.beatT=c.beatT;p.beats=c.beats;p.energy=c.energy;p.state=c.state;p.load=c.load;p.age=c.age;p.flap=c.flap;p.phase=c.phase;
+    p.feuille=c.feuille;p.frappe=c.frappe;p.mare=c.mare;p.envol=c.envol;p.swimV=c.v;p.fly=c.fly;p.beatT=c.beatT;p.beats=c.beats;p.energy=c.energy;p.state=c.state;p.load=c.load;p.age=c.age;p.flap=c.flap;p.phase=c.phase;
     moveBody(p,dt);
   }
 }
@@ -112,11 +118,15 @@ function drawTop(g){
   // ondes de pluie
   for(const r of ripples){g.globalAlpha=1-r.t;g.strokeStyle='rgba(140,190,255,0.8)';g.lineWidth=0.4;g.beginPath();g.arc(r.x,r.y,1+r.t*5,0,TAU);g.stroke()}g.globalAlpha=1;
   // bêtes : au sol puis volants avec leur ombre
-  const ground=[],air=[];for(const [c,p] of prox)(c.fly?air:ground).push(p);
+  const ground=[],air=[];for(const [c,p] of prox)(c.fly&&!c.mare?air:ground).push(p);
   ground.sort((a,b)=>b.sp.mass-a.sp.mass);
   const dc=(p,fn)=>{g.save();g.scale(p.sp.sf,p.sp.sf);fn();g.restore()};
-  for(const p of ground)dc(p,()=>{drawCreature(p,1,false);if(p.load){const h=p.segs[0];g.fillStyle=p.load.type==='grain'?'#d8b060':'#ffb43a';g.fillRect(h.x+Math.cos(h.a)*4-1.5,h.y+Math.sin(h.a)*4-1.5,3,3)}});
-  for(const p of air)dc(p,()=>{g.globalAlpha=0.35;g.fillStyle='#000';for(const s of p.segs){g.beginPath();g.ellipse(s.x+8,s.y+12,4,3,0,0,TAU);g.fill()}g.globalAlpha=1});
+  for(const p of ground){
+    if(surMere(sourceDos.get(p)))continue;
+    dc(p,()=>drawCreature(p,1,false));drawCargo(g,p);feuilleAtta(g,p,true);oeufPorte(g,p,true)
+  }
+  for(const p of ground)if(surMere(sourceDos.get(p)))dessinerPetit(p,true)
+  for(const p of air)if(!p.envol||p.age>=2.46)dc(p,()=>{g.globalAlpha=0.35;g.fillStyle='#000';for(const s of p.segs){g.beginPath();g.ellipse(s.x+8,s.y+12,4,3,0,0,TAU);g.fill()}g.globalAlpha=1});
   for(const p of air)dc(p,()=>drawCreature(p,1,false));
   drawSelTop(g);
   drawBoxTopFrame(g);
